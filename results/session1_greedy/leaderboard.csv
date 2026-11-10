@@ -1,0 +1,3 @@
+solver,include_in_ranking,rank,score,ranking_grade,feasible_runs,scheduled_runs,feasibility_pct,mean_seconds,total_seconds,mean_improvement_vs_baseline_pct,comparison_runs
+Group 1 — greedy,True,1,1.0,8.0,30,30,100.0,0.005210502966716982,0.15631508900150948,22.13284593242541,30
+Reference nearest,False,,0.7673446440572024,,30,30,100.0,0.039570055466538176,1.1871016639961454,0.0,30

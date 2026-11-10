@@ -15,7 +15,7 @@
       "name": "Group 1 — greedy",
       "cwd": "..",
       "command": [
-        "../bin/sttrpsd_solver.exe",
+        "../bin/sttrpsd_solver",
         "--instance",
         "{instance}",
         "--solution",

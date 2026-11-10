@@ -95,7 +95,7 @@ int run(const std::vector<std::string>& arguments, const Stopwatch& clock) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
         return 4;
     }
-    std::fprintf(stderr, "method=%s status=%s cost=%.17g time=%.3fs seed=%" PRIu64 "\n",
+    std::fprintf(stderr, "method=%s status=%s cost=%.17g time=%.6fs seed=%" PRIu64 "\n",
                  options.method.c_str(), status.c_str(), cost, clock.elapsed_seconds(),
                  options.seed);
     return 0;

@@ -1,0 +1,25 @@
+# Python environment for the *analysis* part only (figures for the report).
+#
+# The solver is C++ and the experiment pipeline (scripts/) uses only the Python
+# standard library; nothing here is needed to build, run, score or benchmark.
+#
+#   uv sync                                   # creates .venv/ with the pinned versions (uv.lock)
+#   uv run python -m analysis.make_figures --experiment results/session1_greedy
+#
+# Without uv:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+[project]
+name = "sttrpsd-analysis"
+version = "0.1.0"
+description = "Figures and statistics for the STTRPSD project (Group 1, IMT Mines Alès)"
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "seaborn>=0.13",
+]
+
+[tool.uv]
+# Not an installable package: uv only manages the virtual environment.
+package = false

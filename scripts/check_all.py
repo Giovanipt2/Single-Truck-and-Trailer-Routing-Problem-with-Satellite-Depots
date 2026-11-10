@@ -10,6 +10,9 @@ would, then checks:
   (relative difference at most 1e-9);
 * the toy solution equals ``examples/toy_solution.json`` exactly.
 
+It also runs a small benchmark through the official harness and records it
+with ``scripts/record.py`` (smoke test of the results pipeline).
+
 It also checks robustness: paths containing spaces and non-ASCII characters,
 a working directory unrelated to the repository, relative paths, replacement
 of an existing solution file, identical routes for seeds 0/1/2, and a
@@ -26,6 +29,7 @@ Exit code 0 if every check passes, 1 otherwise. Python >= 3.10, stdlib only.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import shutil
@@ -44,6 +48,10 @@ if not (COURSE_TOOLS / "sttrpsd" / "scoring.py").is_file():
 sys.path.insert(0, str(COURSE_TOOLS))
 from sttrpsd.model import load_instance  # noqa: E402  (import after sys.path setup)
 from sttrpsd.scoring import score_solution  # noqa: E402
+from sttrpsd.harness import run_benchmark  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record as record_module  # noqa: E402  (sibling script)
 
 COST_PATTERN = re.compile(r"cost=([0-9.eE+-]+)")
 
@@ -214,6 +222,48 @@ def check_failures(checker: Checker, solver: Path, work: Path) -> None:
     checker.check(process.returncode == 2, "missing --solution: expected exit code 2")
 
 
+def check_record_pipeline(checker: Checker, solver: Path, work: Path) -> None:
+    """Run a 2-instance × 2-seed benchmark with the official harness and record it."""
+    config = work / "configs" / "smoke config.json"
+    config.parent.mkdir()
+    config.write_text(json.dumps({
+        "schema_version": 1, "title": "record smoke test",
+        "instances": [str(COURSE_TOOLS / "examples" / "toy.json"),
+                      str(COURSE_TOOLS / "instances" / "public" / "STTRP-25-5-1-rd.json")],
+        "seeds": [0, 1], "time_limit": 30,
+        "solvers": [{"name": "Group 1 — greedy", "cwd": str(work), "include_in_ranking": True,
+                     "command": [str(solver), "--instance", "{instance}", "--solution", "{solution}",
+                                 "--seed", "{seed}", "--time-limit", "{time_limit}"]}],
+    }), encoding="utf-8")
+    run_dir = work / "harness output"
+    run_benchmark(config, run_dir)
+    destination = work / "results" / "smoke"
+    record_module.record(run_dir, destination)
+    expected = ["config.json", "results.json", "report.html", "results.csv", "runs.csv",
+                "per_instance.csv", "leaderboard.csv", "traces.csv", "environment.json", "summary.md"]
+    for name in expected:
+        checker.check((destination / name).is_file(), f"record: {name} missing")
+    solutions = list((destination / "solutions").rglob("seed_*.json"))
+    checker.check(len(solutions) == 4, f"record: expected 4 solution files, found {len(solutions)}")
+    with (destination / "per_instance.csv").open(encoding="utf-8", newline="") as stream:
+        rows = {row["instance"]: row for row in csv.DictReader(stream)}
+    row = rows.get("STTRP-25-5-1-rd", {})
+    seeds = [float(row.get("cost_seed0") or "nan"), float(row.get("cost_seed1") or "nan")]
+    checker.check(abs(float(row.get("mean_cost") or "nan") - sum(seeds) / 2) < 1e-9,
+                  "record: mean_cost is not the mean of the seeds")
+    gap = 100.0 * (seeds[0] / 584.03 - 1.0)
+    checker.check(abs(float(row.get("mean_gap_bks_pct") or "nan") - gap) < 1e-9,
+                  "record: gap to BKS")
+    with (destination / "traces.csv").open(encoding="utf-8", newline="") as stream:
+        finals = [line for line in csv.DictReader(stream) if line["event"] == "final"]
+    checker.check(len(finals) == 4, "record: one final trace point per run expected")
+    try:
+        record_module.record(run_dir, destination)
+        checker.check(False, "record: existing experiment overwritten without --force")
+    except SystemExit:
+        checker.check(True, "")
+
+
 def main() -> int:
     """Run all checks and print a summary table."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -246,6 +296,7 @@ def main() -> int:
         check_unicode_name(checker, solver, work)
         check_determinism_and_overwrite(checker, solver, work)
         check_failures(checker, solver, work)
+        check_record_pipeline(checker, solver, work)
 
     print(f"{'instance':30} {'solver cost':>18} {'scorer cost':>18} {'rel diff':>9} "
           f"{'sats':>4} {'trips':>5} {'time s':>7}")

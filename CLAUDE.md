@@ -11,10 +11,16 @@ git submodule update --init            # course tools in third_party/ (pinned af
 make                                   # → bin/sttrpsd_solver (.exe on Windows)
 make test PYTHON=python3.14            # unit tests + integration vs. official scorer
 make sanitize PYTHON=python3.14        # same suite with ASan + UBSan (macOS/Linux)
-make bench PYTHON=python3.14           # official harness, fresh output/session1_<timestamp>/
-python3.14 scripts/summarize.py output/<run>/results.csv --record results/<session>
+make bench EXPERIMENT=session1_greedy PYTHON=python3.14            # fresh output/<experiment>_<timestamp>/
+make bench EXPERIMENT=session1_greedy RECORD=1 PYTHON=python3.14   # + store results/<experiment>/ (FORCE=1 to replace)
+make record EXPERIMENT=<name> RUN=output/<run> PYTHON=python3.14   # store an earlier run
+uv sync && make figures EXPERIMENT=session1_greedy                 # figures → results/<experiment>/figures/
 python3.14 scripts/sttrpsd_tools.py score --instance <inst.json> --solution <sol.json>
 ```
+
+Experiments: one harness config per experiment, `configs/<experiment>.json`
+(`session1_greedy`, then `session2_local_search`, `session3_metaheuristic`, `final_comparison`).
+On Windows `bench.py` derives `configs/.<experiment>.windows.json` (gitignored) with `.exe`.
 
 The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10, so use `python3.14`.
 
@@ -23,7 +29,13 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
 - **C++17, a single executable, no external dependencies.** Our own minimal JSON parser:
   any key order, unknown fields ignored, UTF-8/BOM/`\u` escapes handled.
 - Build with `-O2`, **never `-march=native`**. Development also uses the sanitizers.
-- Python only for tooling, **standard library only**, Python ≥ 3.10.
+- Python only for tooling. `scripts/` (tests, benchmark, recording) = **standard library only**,
+  Python ≥ 3.10, so the professor can reproduce every table without installing anything.
+  Only `analysis/` (report figures) uses third-party packages, in a local `.venv/` managed by
+  uv (`pyproject.toml`, `uv.lock`; `requirements.txt` for pip, regenerated with
+  `uv export --no-hashes --no-header --no-emit-project --format requirements-txt`).
+- Figures: colour follows the method (greedy blue, local search orange, metaheuristic aqua,
+  references grey; see `analysis/style.py`), legends below the plot, PDF + PNG.
 - One CPU: no threads, no network, no interactive prompt. Read `--time-limit` (never
   hard-code 30 s). Time is measured with `steady_clock` from the first line of `main`.
   `Deadline` = limit − max(0.5 s, 5%).
@@ -38,7 +50,10 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
 - Before writing, the solver runs `validate()` (same rules as the official scorer). If
   that fails it falls back to `build_trivial()`. Output is written atomically and
   contains only schema fields, original ids and `metadata {method, seed}`; **never a
-  cost field**. One short line on stderr.
+  cost field**. One short final line on stderr:
+  `method=… status=… cost=%.17g time=%.6fs seed=…`. Later methods may also print short
+  improvement lines `trace t=<s> cost=<c>` (parsed by `scripts/record.py` into `traces.csv`);
+  keep stderr well below the harness's 64 KiB limit.
 - Dense node indices: depot 0, satellites 1..p, customers p+1..p+n, each category sorted
   by original id, so tie-breaking "smallest id" = "smallest index".
 - Professor's repository = git submodule `third_party/imtma-2ia-combinopt2026` @ `af7bcec`.
@@ -63,4 +78,5 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
   say so clearly instead of silently following it.
 - Append short entries to `docs/ai_usage_log.md` for significant suggestions and decisions.
 - Every benchmark goes to a new `output/` directory (the harness refuses reuse).
-  Record summaries in `results/<session>/` and update `docs/experiment_log.md`.
+  Record it with `scripts/record.py` into `results/<experiment>/` (never overwrite without
+  being asked: `--force`), regenerate figures, and update `docs/experiment_log.md`.

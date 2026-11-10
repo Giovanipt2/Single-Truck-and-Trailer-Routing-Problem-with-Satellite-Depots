@@ -1,0 +1,39 @@
+{
+  "recorded_utc": "2026-11-10T11:25:57.639159+00:00",
+  "harness_environment": {
+    "platform": "macOS-27.2-arm64-arm-64bit-Mach-O",
+    "python": "3.14.8 (main, Sep 30 2026, 17:55:09) [Clang 21.0.0 (clang-2100.3.34.2)]",
+    "machine": "arm64",
+    "processor": "arm",
+    "logical_cpus": 18,
+    "execution": "sequential",
+    "time_measurement": "wall clock, includes process startup",
+    "security": "process deadlines are not a security sandbox",
+    "cpu_affinity": null,
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "user_description": ""
+  },
+  "machine": {
+    "system": "Darwin",
+    "release": "27.2.0",
+    "machine": "arm64",
+    "processor": "arm"
+  },
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "compiler_flags": "-std=c++17 -O2 -Wall -Wextra -pedantic",
+  "repository_commit": "634d0563400250b9588c1d9f80a05bb85ca6a8de",
+  "repository_has_uncommitted_changes": true,
+  "course_tools_commit": "af7bcecc90c9d3f8c33ac02887a7caf7831bbfc7",
+  "time_limit": 30.0,
+  "seeds": [
+    0,
+    1,
+    2
+  ]
+}

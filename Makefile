@@ -4,11 +4,15 @@
 #   make              build the solver: bin/sttrpsd_solver (bin/sttrpsd_solver.exe on Windows)
 #   make test         C++ unit tests + integration checks against the official scorer
 #   make sanitize     same tests with AddressSanitizer + UBSan (macOS/Linux only)
-#   make bench        full benchmark with the official harness (fresh output/ directory)
+#   make bench        benchmark EXPERIMENT (default session1_greedy) with the official harness,
+#                     in a fresh output/ directory; add RECORD=1 to store it in results/EXPERIMENT/
+#   make record       store an existing run:  make record EXPERIMENT=session1_greedy RUN=output/<run>
+#   make figures      figures of results/EXPERIMENT/ (needs the analysis venv: `uv sync`)
 #   make clean        remove bin/ and build/
 #
 # Requirements: a C++17 compiler (g++ >= 7 or clang >= 5) and GNU make.
-# The test/bench targets also need Python >= 3.10 (override with PYTHON=...).
+# The test/bench/record targets also need Python >= 3.10 (override with PYTHON=...),
+# standard library only. Only `make figures` needs third-party packages (uv / requirements.txt).
 # On Windows use MSYS2/MinGW-w64 and run `mingw32-make` (or `make`) from the MSYS2 shell.
 # Every source file is compiled in one command per binary: the project is
 # small, so there is no object-file bookkeeping to go wrong.
@@ -42,7 +46,11 @@ UNIT_TESTS  := build/unit_tests$(EXE)
 ASAN_SOLVER := build/asan/sttrpsd_solver
 ASAN_TESTS  := build/asan/unit_tests
 
-.PHONY: all test sanitize bench clean
+EXPERIMENT  ?= session1_greedy
+RUN         ?=
+UV          ?= uv
+
+.PHONY: all test sanitize bench record figures clean
 
 all: $(SOLVER)
 
@@ -71,7 +79,13 @@ sanitize: $(ASAN_SOLVER) $(ASAN_TESTS)
 	$(PYTHON) scripts/check_all.py --solver $(ASAN_SOLVER)
 
 bench: $(SOLVER)
-	$(PYTHON) scripts/bench.py
+	$(PYTHON) scripts/bench.py --experiment $(EXPERIMENT) $(if $(RECORD),--record,) $(if $(FORCE),--force,)
+
+record:
+	$(PYTHON) scripts/record.py --run "$(RUN)" --experiment $(EXPERIMENT) $(if $(FORCE),--force,)
+
+figures:
+	$(UV) run python -m analysis.make_figures --experiment results/$(EXPERIMENT)
 
 clean:
 	rm -rf bin build

@@ -9,7 +9,7 @@ current working directory, exactly as with the original command.
 Examples (from the repository root)::
 
     python3 scripts/sttrpsd_tools.py score --instance third_party/imtma-2ia-combinopt2026/examples/toy.json --solution output/toy.json
-    python3 scripts/sttrpsd_tools.py benchmark --config configs/session1.json --output output/my_new_run
+    python3 scripts/sttrpsd_tools.py benchmark --config configs/session1_greedy.json --output output/my_new_run
     python3 scripts/sttrpsd_tools.py report --results output/my_new_run/results.json --output output/report.html
 
 Requires Python 3.10 or newer (as the course tools do) and no third-party package.
