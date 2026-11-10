@@ -8,3 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
+
+# C++ build artifacts (the solver binary is rebuilt with `make`)
+bin/
+*.o
+*.d
+
+# Benchmark and scratch outputs: every benchmark goes into a fresh directory
+output/
+
+# macOS / editors
+.DS_Store
