@@ -42,6 +42,7 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
 - Dense node indices: depot 0, satellites 1..p, customers p+1..p+n, each category sorted
   by original id, so tie-breaking "smallest id" = "smallest index".
 - Professor's repository = git submodule `third_party/imtma-2ia-combinopt2026` @ `af7bcec`.
+- README.md update: every time a change is made in the repository, before considering the task completed, is important to check README to see: if what was changed was included in it, it must reflect the updates made.
 
 ## Rules of conduct
 
