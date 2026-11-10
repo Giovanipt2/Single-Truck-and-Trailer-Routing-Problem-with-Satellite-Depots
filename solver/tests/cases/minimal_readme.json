@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "name": "tiny-example",
+  "depot": {"id": 0, "x": 0, "y": 0},
+  "satellites": [{"id": 1, "x": 2, "y": 0}],
+  "customers": [{"id": 2, "x": 2, "y": 3, "demand": 6}],
+  "truck_capacity": 10,
+  "trailer_capacity": 0,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Minimal instance from the course README: one satellite, one customer; expected cost 10"}
+}

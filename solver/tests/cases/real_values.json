@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "edge-real-values",
+  "depot": {"id": 0, "x": 0.25, "y": -3.5},
+  "satellites": [{"id": 1, "x": 0.0, "y": 0.0}],
+  "customers": [
+    {"id": 2, "x": 1.5, "y": 0.5, "demand": 0.1},
+    {"id": 3, "x": 2.25, "y": 0.5, "demand": 0.2},
+    {"id": 4, "x": -0.75, "y": -1.25, "demand": 0.25}
+  ],
+  "truck_capacity": 0.3,
+  "trailer_capacity": 1.0,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Real coordinates and demands. 0.1 + 0.2 = 0.30000000000000004 fits QV = 0.3 only thanks to the 1e-9 tolerance. Expected trips [4] and [2, 3]"}
+}

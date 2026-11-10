@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "edge-capacity-exact",
+  "depot": {"id": 0, "x": 0, "y": 0},
+  "satellites": [{"id": 1, "x": 4, "y": 0}],
+  "customers": [
+    {"id": 2, "x": 5, "y": 0, "demand": 6},
+    {"id": 3, "x": 6, "y": 0, "demand": 4}
+  ],
+  "truck_capacity": 10,
+  "trailer_capacity": 0,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Loads 6 + 4 = QV exactly: a single trip [2, 3]"}
+}

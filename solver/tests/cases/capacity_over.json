@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "name": "edge-capacity-over",
+  "depot": {"id": 0, "x": 0, "y": 0},
+  "satellites": [{"id": 1, "x": 4, "y": 0}],
+  "customers": [
+    {"id": 2, "x": 5, "y": 0, "demand": 6},
+    {"id": 3, "x": 6, "y": 0, "demand": 5}
+  ],
+  "truck_capacity": 10,
+  "trailer_capacity": 5,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Loads 6 + 5 = QV + 1: two trips [2] and [3]"}
+}

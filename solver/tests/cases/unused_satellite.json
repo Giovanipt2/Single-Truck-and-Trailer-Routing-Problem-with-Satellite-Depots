@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "name": "edge-unused-satellite",
+  "depot": {"id": 0, "x": 0, "y": 0},
+  "satellites": [
+    {"id": 1, "x": 3, "y": 0},
+    {"id": 2, "x": 50, "y": 50}
+  ],
+  "customers": [
+    {"id": 3, "x": 3, "y": 2, "demand": 4},
+    {"id": 4, "x": 4, "y": 1, "demand": 4}
+  ],
+  "truck_capacity": 10,
+  "trailer_capacity": 0,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Satellite 2 has no customers and must not enter the main tour: main_route [0,1,0], trip 1:[4,3]"}
+}

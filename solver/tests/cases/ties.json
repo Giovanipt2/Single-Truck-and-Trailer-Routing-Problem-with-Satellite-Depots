@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "name": "edge-ties",
+  "depot": {"id": 0, "x": 0, "y": 0},
+  "satellites": [
+    {"id": 2, "x": -5, "y": 0},
+    {"id": 1, "x": 5, "y": 0}
+  ],
+  "customers": [
+    {"id": 6, "x": -5, "y": 2, "demand": 1},
+    {"id": 5, "x": 5, "y": -3, "demand": 1},
+    {"id": 4, "x": 5, "y": 3, "demand": 1},
+    {"id": 3, "x": 0, "y": 5, "demand": 1}
+  ],
+  "truck_capacity": 10,
+  "trailer_capacity": 0,
+  "distance": {"type": "euclidean"},
+  "metadata": {"purpose": "Ties everywhere, smallest id wins: customer 3 is equidistant from satellites 1 and 2 (goes to 1); customers 4 and 5 are equidistant from satellite 1 (4 first); satellites 1 and 2 are equidistant from the depot (1 first). Expected main_route [0,1,2,0], trips 1:[4,3,5] and 2:[6]"}
+}

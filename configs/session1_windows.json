@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "title": "Group 1 — Session 1 (greedy constructor) on the public instances",
+  "instance_glob": "../third_party/imtma-2ia-combinopt2026/instances/public/*.json",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "time_limit": 30,
+  "baseline_name": "Reference nearest",
+  "notes": "Session 1: deterministic cluster-first, route-second greedy (nearest satellite, nearest-neighbour trips, nearest-neighbour main tour). The professor's nearest-neighbour constructor is included as an unranked reference. Build the solver first with `make` from the repository root.",
+  "solvers": [
+    {
+      "name": "Group 1 — greedy",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver.exe",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Reference nearest",
+      "cwd": "../third_party/imtma-2ia-combinopt2026",
+      "command": [
+        "{python}",
+        "-m",
+        "sttrpsd",
+        "baseline",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "nearest"
+      ],
+      "include_in_ranking": false
+    }
+  ]
+}
