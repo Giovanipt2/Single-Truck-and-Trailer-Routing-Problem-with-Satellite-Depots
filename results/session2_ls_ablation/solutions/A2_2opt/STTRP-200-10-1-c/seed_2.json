@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-200-10-1-c",
+  "main_route": [0, 6, 3, 2, 1, 7, 8, 9, 10, 5, 4, 0],
+  "truck_routes": [
+    {"satellite": 1, "customers": [21, 49, 22, 47, 20, 12, 23, 48, 25, 29, 14, 24, 50, 28]},
+    {"satellite": 1, "customers": [38, 45, 37, 43, 46, 27, 34, 26, 44]},
+    {"satellite": 1, "customers": [33, 30, 19, 36, 40, 41, 35, 32]},
+    {"satellite": 1, "customers": [13]},
+    {"satellite": 2, "customers": [15, 17, 16, 18, 39, 31, 42]},
+    {"satellite": 3, "customers": [54, 79, 82, 61, 66, 59, 68, 70, 86, 53, 55, 73, 71]},
+    {"satellite": 3, "customers": [62, 67, 76, 78, 57, 63, 52, 58]},
+    {"satellite": 3, "customers": [81, 56, 69, 74, 80, 85]},
+    {"satellite": 3, "customers": [84, 60]},
+    {"satellite": 4, "customers": [75, 115, 100, 117, 127, 92, 116, 121, 101, 114, 123, 95, 93]},
+    {"satellite": 4, "customers": [126, 72, 130, 122, 128, 124, 83, 77, 65, 89, 90, 88, 51, 110, 87, 119]},
+    {"satellite": 5, "customers": [109, 104, 94, 102, 112, 106, 96, 111, 199, 108]},
+    {"satellite": 5, "customers": [97, 120, 129, 107, 99, 118, 64]},
+    {"satellite": 6, "customers": [103, 113, 105, 91, 125]},
+    {"satellite": 7, "customers": [159, 144, 136, 164, 165, 167, 140, 158, 135, 132]},
+    {"satellite": 7, "customers": [166, 156, 148, 133, 142, 155, 139, 137, 160]},
+    {"satellite": 7, "customers": [157, 149, 162, 168, 146, 11]},
+    {"satellite": 8, "customers": [153, 150, 154, 151, 131, 143, 141, 147, 138, 170, 134, 163, 161]},
+    {"satellite": 8, "customers": [169, 152, 145, 98]},
+    {"satellite": 9, "customers": [192, 174, 210, 194, 185, 181, 193, 186, 205, 173]},
+    {"satellite": 9, "customers": [196, 189, 195, 206, 178, 209, 179, 187, 171, 172]},
+    {"satellite": 9, "customers": [184, 204, 191, 203]},
+    {"satellite": 10, "customers": [200, 177, 183, 182, 188, 190, 176]},
+    {"satellite": 10, "customers": [180, 198, 208, 201, 207, 202, 197, 175]}
+  ],
+  "metadata": {"method": "ls", "seed": 2, "ops": "main,2opt"}
+}

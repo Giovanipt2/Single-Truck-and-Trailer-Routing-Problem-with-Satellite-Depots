@@ -149,7 +149,9 @@ def plot_gap_to_bks(runs: pd.DataFrame, *, solvers: Sequence[str] | None = None,
             mean = np.nanmean(values)
             ax.bar(average_x + offset, mean, width, color=colors[solver], edgecolor=SURFACE, linewidth=1)
             ax.annotate(f"{mean:.1f}%", (average_x + offset, mean), xytext=(0, 3),
-                        textcoords="offset points", ha="center", fontsize=7, color=INK_SECONDARY)
+                        textcoords="offset points", ha="center", fontsize=7, color=INK_SECONDARY,
+                        zorder=6, bbox={"boxstyle": "square,pad=0.1", "facecolor": SURFACE,
+                                        "edgecolor": "none"})
     extra = []
     if show_cfrs and data["cfrs"].notna().any():
         reference = data.groupby("instance")[["cfrs", "bks"]].first()
@@ -352,6 +354,62 @@ def plot_convergence(traces: pd.DataFrame, instance: str, *, solvers: Sequence[s
     ax.set_ylabel("Best total distance so far")
     ax.set_title(title or f"Convergence on {instance} (one line per seed)")
     _legend(ax, solver_list, colors, extra, marker="o")
+    return fig
+
+
+def plot_ablation(runs: pd.DataFrame, configurations: Sequence[str], *,
+                  labels: Sequence[str] | None = None, show_cfrs: bool = True,
+                  title: str | None = None) -> plt.Figure:
+    """Ablation study: mean gap to the BKS for cumulative configurations.
+
+    Each configuration adds one component to the previous one (e.g. greedy,
+    + main tour, + 2-opt, + relocate, + satellite change). Bars give the mean
+    gap over instances (each instance: mean over seeds); thin grey lines follow
+    every instance across the configurations. Colour follows the method: the
+    greedy keeps the greedy colour and every local search variant the local
+    search colour; the configurations are told apart by their axis labels.
+
+    Args:
+        runs: Tidy run table (one experiment containing the configurations).
+        configurations: Solver names, in the cumulative order to draw.
+        labels: Axis labels (default: the solver names).
+        show_cfrs: dashed line at the mean gap of the paper's CFRS heuristic.
+        title: Figure title.
+    """
+    data = feasible(runs).dropna(subset=["gap_bks_pct"])
+    data = data[data["solver"].isin(configurations)]
+    gaps = data.groupby(["solver", "instance"])["gap_bks_pct"].mean().unstack("instance")
+    gaps = gaps.reindex(list(configurations))
+    instance_list = ordered_instances(gaps.columns)
+    means = gaps[instance_list].mean(axis=1)
+    x = np.arange(len(configurations))
+    colors = [CATEGORICAL[0] if "greedy" in name.lower() else CATEGORICAL[1] for name in configurations]
+    fig, ax = _new_figure(7.0, 3.8)
+    ax.bar(x, means.to_numpy(), 0.55, color=colors, edgecolor=SURFACE, linewidth=1, zorder=2)
+    for instance in instance_list:
+        ax.plot(x, gaps[instance].to_numpy(), color=INK_MUTED, linewidth=0.8, alpha=0.6,
+                marker="o", markersize=2.5, zorder=3)
+    extra = [(Patch(facecolor=CATEGORICAL[0], edgecolor=SURFACE), "greedy (mean over instances)"),
+             (Patch(facecolor=CATEGORICAL[1], edgecolor=SURFACE), "local search (mean over instances)"),
+             (Line2D([], [], color=INK_MUTED, linewidth=0.8, marker="o", markersize=2.5), "one instance")]
+    if show_cfrs and data["cfrs"].notna().any():
+        reference = data.groupby("instance")[["cfrs", "bks"]].first().loc[instance_list]
+        cfrs_mean = float((100 * (reference["cfrs"] / reference["bks"] - 1)).mean())
+        ax.axhline(cfrs_mean, color=INK, linewidth=1.1, linestyle="--", zorder=1)
+        extra.append((Line2D([], [], color=INK, linewidth=1.1, linestyle="--"),
+                      f"paper CFRS, mean {cfrs_mean:.1f}%"))
+    # The mean value goes in the axis label, where no instance line can cross it.
+    names = list(labels) if labels is not None else list(configurations)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{name}\nmean {mean:.1f}%" for name, mean in zip(names, means.to_numpy())])
+    ax.set_xlim(-0.6, len(configurations) - 0.4)
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Configuration (each adds one component to the previous one)")
+    ax.set_ylabel("Gap to BKS (%)")
+    ax.set_title(title or "Ablation: contribution of each local search component")
+    _headroom(ax, 1.08)
+    handles, names = zip(*extra)
+    fig.legend(handles, names, loc="outside lower center", ncols=2)
     return fig
 
 

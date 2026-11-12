@@ -1,0 +1,4 @@
+solver,include_in_ranking,rank,score,ranking_grade,feasible_runs,scheduled_runs,feasibility_pct,mean_seconds,total_seconds,mean_improvement_vs_baseline_pct,comparison_runs
+Group 1 — local search,True,1,1.0,8.0,30,30,100.0,0.006437122300242967,0.193113669007289,38.97070231675136,30
+Group 1 — greedy,True,2,0.7882646234444619,6.306116987555695,30,30,100.0,0.00412237633378633,0.1236712900135899,22.13284593242541,30
+Reference nearest,False,,0.6102929768324865,,30,30,100.0,0.045228008333651815,1.3568402500095544,0.0,30

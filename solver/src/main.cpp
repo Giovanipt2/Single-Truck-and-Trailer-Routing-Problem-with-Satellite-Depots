@@ -6,10 +6,17 @@
  * 2 bad command-line arguments; 3 no valid solution could be built;
  * 4 the solution file cannot be written.
  *
- * Standard error receives one short summary line (method, cost, time);
- * the solution JSON never contains logs or the cost.
+ * Standard error receives one short summary line, always the last line:
+ *   method=… status=… cost=… time=…s seed=…   [ls only: greedy_cost=… iterations=…
+ *   moves=2opt:a,relocate:b,resat:c stop=local_optimum|deadline ops=…]
+ * The local search also prints one "trace t=<s> cost=<c>" line per improvement
+ * (at most 1000 lines, about 44 KB, below the harness's 64 KiB log limit, so
+ * the summary line is never truncated).
+ * The solution JSON never contains logs or the cost.
  */
+#include <algorithm>
 #include <cinttypes>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -17,6 +24,7 @@
 #include "cli.hpp"
 #include "greedy.hpp"
 #include "instance.hpp"
+#include "local_search.hpp"
 #include "platform.hpp"
 #include "rng.hpp"
 #include "solution.hpp"
@@ -26,27 +34,95 @@
 namespace sttrpsd {
 namespace {
 
-/**
- * @brief Runs the method selected by --method.
- *
- * Sessions 2 and 3 add their methods here (e.g. "local_search" starting from
- * build_greedy() and stopping when deadline.expired()). The deadline and the
- * random generator are already passed so that those methods fit in directly.
- */
-Solution solve(const Instance& instance, const Options& options, const Deadline& deadline,
-               Rng& rng) {
-    (void)deadline;  // the greedy finishes in milliseconds
-    (void)rng;       // the greedy is deterministic
-    if (options.method == "greedy") return build_greedy(instance);
-    return build_greedy(instance);  // unreachable: parse_arguments() rejects unknown methods
-}
-
 /** @brief Prints up to three validation errors on stderr. */
 void report_errors(const char* what, const std::vector<std::string>& errors) {
     std::fprintf(stderr, "warning: %s failed validation (%zu errors)\n", what, errors.size());
     for (size_t i = 0; i < errors.size() && i < 3; ++i) {
         std::fprintf(stderr, "  - %s\n", errors[i].c_str());
     }
+}
+
+/**
+ * @brief Prints "trace t=<s> cost=<c>" lines (one per improvement).
+ *
+ * At most 1000 lines (about 44 bytes each), so stderr stays below the
+ * harness's 64 KiB capture limit; a truncated log would lose the final
+ * summary line. The summary line always records the final cost.
+ */
+class TraceLog {
+public:
+    /** @param clock Stopwatch started on the first line of main(). */
+    explicit TraceLog(const Stopwatch& clock) : clock_(clock) {}
+
+    /** @brief Reports a new current cost (printed unless the line budget is used up). */
+    void add(double cost) {
+        if (lines_ >= kMaxLines) return;
+        std::fprintf(stderr, "trace t=%.6f cost=%.17g\n", clock_.elapsed_seconds(), cost);
+        ++lines_;
+    }
+
+private:
+    static constexpr int kMaxLines = 1000;
+    const Stopwatch& clock_;
+    int lines_ = 0;
+};
+
+/** @brief What solve() returns: the solution and the method-specific log fields. */
+struct SolveResult {
+    Solution solution;
+    std::string status = "ok";  ///< "ok", or "greedy_fallback" if the local search result was rejected.
+    std::string details;        ///< Extra "key=value" fields for the summary line (ls only).
+};
+
+/**
+ * @brief Runs the method selected by --method.
+ *
+ *  - greedy: the Session 1 constructor, unchanged.
+ *  - ls:     greedy, then the local search (VND) until a local optimum or the
+ *            deadline. Its result is checked before being accepted: it must be
+ *            feasible and its tracked cost (sum of the deltas) must agree with
+ *            evaluate() within 1e-6 relative; otherwise a warning is printed
+ *            and the greedy solution is returned instead.
+ *
+ * Session 3 adds its method here; the deadline and the random generator are
+ * already passed (the greedy and the local search are deterministic).
+ */
+SolveResult solve(const Instance& instance, const Options& options, const Deadline& deadline,
+                  Rng& rng, const Stopwatch& clock) {
+    (void)rng;  // greedy and local search are deterministic
+    SolveResult result;
+    const Solution greedy = build_greedy(instance);
+    if (options.method == "greedy") {
+        result.solution = greedy;
+        return result;
+    }
+
+    TraceLog trace(clock);
+    LocalSearchStats stats;
+    result.solution = local_search(instance, greedy, deadline, options.ops, stats,
+                                   [&trace](double cost) { trace.add(cost); });
+    char buffer[256];
+    std::snprintf(buffer, sizeof(buffer),
+                  " greedy_cost=%.17g iterations=%d moves=2opt:%d,relocate:%d,resat:%d stop=%s ops=%s",
+                  stats.start_cost, stats.iterations, stats.moves_two_opt, stats.moves_relocate,
+                  stats.moves_resat, stats.stop_reason.c_str(), options.ops.to_string().c_str());
+    result.details = buffer;
+
+    std::vector<std::string> errors;
+    if (!validate(instance, result.solution, errors)) {
+        report_errors("local search", errors);
+        result.solution = greedy;
+        result.status = "greedy_fallback";
+        return result;
+    }
+    const double recomputed = evaluate(instance, result.solution);
+    if (std::fabs(stats.tracked_cost - recomputed) > 1e-6 * std::max(1.0, std::fabs(recomputed))) {
+        std::fprintf(stderr, "warning: local search tracked cost %.17g != evaluate() %.17g\n",
+                     stats.tracked_cost, recomputed);
+        result.solution = greedy;
+        result.status = "greedy_fallback";
+    }
+    return result;
 }
 
 /**
@@ -76,8 +152,9 @@ int run(const std::vector<std::string>& arguments, const Stopwatch& clock) {
     }
 
     // Build, then verify independently; fall back to a trivially safe solution.
-    Solution solution = solve(instance, options, deadline, rng);
-    std::string status = "ok";
+    SolveResult result = solve(instance, options, deadline, rng, clock);
+    Solution& solution = result.solution;
+    std::string status = result.status;
     std::vector<std::string> errors;
     if (!validate(instance, solution, errors)) {
         report_errors(options.method.c_str(), errors);
@@ -90,14 +167,15 @@ int run(const std::vector<std::string>& arguments, const Stopwatch& clock) {
     }
     const double cost = evaluate(instance, solution);  // full recomputation
 
-    const std::string text = solution_to_json(instance, solution, options.method, options.seed);
+    const std::string ops = options.method == "ls" ? options.ops.to_string() : "";
+    const std::string text = solution_to_json(instance, solution, options.method, options.seed, ops);
     if (!write_file_atomically(options.solution_path, text, error)) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
         return 4;
     }
-    std::fprintf(stderr, "method=%s status=%s cost=%.17g time=%.6fs seed=%" PRIu64 "\n",
+    std::fprintf(stderr, "method=%s status=%s cost=%.17g time=%.6fs seed=%" PRIu64 "%s\n",
                  options.method.c_str(), status.c_str(), cost, clock.elapsed_seconds(),
-                 options.seed);
+                 options.seed, result.details.c_str());
     return 0;
 }
 

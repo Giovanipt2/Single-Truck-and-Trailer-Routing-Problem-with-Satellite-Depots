@@ -1,7 +1,7 @@
 """Run the official benchmark harness for one experiment, in a fresh output directory.
 
 An *experiment* is a named harness configuration ``configs/<experiment>.json``
-(e.g. ``session1_greedy``; later ``session2_local_search``,
+(``session1_greedy``, ``session2_ls``, ``session2_ls_ablation``; later
 ``session3_metaheuristic``, ``final_comparison``). This script:
 
 1. creates a new directory ``output/<experiment>_<YYYYmmdd-HHMMSS>/`` (the

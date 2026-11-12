@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "title": "Group 1 — Session 2 (greedy vs. greedy + local search) on the public instances",
+  "instance_glob": "../third_party/imtma-2ia-combinopt2026/instances/public/*.json",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "time_limit": 30,
+  "baseline_name": "Reference nearest",
+  "notes": "Session 2: the same deterministic greedy as Session 1 (--method greedy), and the submitted default method, greedy followed by local search (VND: 2-opt inside trips, customer relocation, satellite change of a trip; main tour re-optimised for every set of open satellites). Same instances, seeds and 30 s limit. The professor's nearest-neighbour constructor is an unranked reference. Build the solver first with `make` from the repository root.",
+  "solvers": [
+    {
+      "name": "Group 1 — greedy",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "greedy"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Group 1 — local search",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Reference nearest",
+      "cwd": "../third_party/imtma-2ia-combinopt2026",
+      "command": [
+        "{python}",
+        "-m",
+        "sttrpsd",
+        "baseline",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "nearest"
+      ],
+      "include_in_ranking": false
+    }
+  ]
+}

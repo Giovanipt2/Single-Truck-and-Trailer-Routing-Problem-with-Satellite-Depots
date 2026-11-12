@@ -2,13 +2,24 @@
 
 For every instance (the toy example, the ten public instances and our edge
 cases in ``solver/tests/cases``) this script runs the solver as the harness
-would, then checks:
+would, with the default method (``ls``: greedy + local search) and with
+``--method greedy``, then checks for both:
 
 * exit code 0, solution file present, no temporary file left behind;
 * feasibility according to the professor's independent scorer;
 * the cost printed by the solver on stderr equals the scorer's cost
   (relative difference at most 1e-9);
-* the toy solution equals ``examples/toy_solution.json`` exactly.
+* stderr stays small (< 48 KiB, the harness keeps 64 KiB) and ends with the
+  summary line; ``metadata`` records the method (and ``ops`` for ``ls``);
+* the local search is never worse than the greedy;
+* the greedy reproduces the recorded Session 1 costs
+  (``results/session1_greedy/per_instance.csv``);
+* the toy greedy solution equals ``examples/toy_solution.json`` exactly.
+
+Deadline checks: ``--time-limit 1`` on a 200-customer instance finishes in
+time with a feasible solution, and ``--time-limit 0.5`` (no usable budget once
+the safety margin is removed) stops the local search with ``stop=deadline``
+and still writes a feasible solution.
 
 It also runs a small benchmark through the official harness and records it
 with ``scripts/record.py`` (smoke test of the results pipeline).
@@ -17,7 +28,7 @@ It also checks robustness: paths containing spaces and non-ASCII characters,
 a working directory unrelated to the repository, relative paths, replacement
 of an existing solution file, identical routes for seeds 0/1/2, and a
 nonzero exit code with a message for a missing instance, an invalid
-instance, an unknown method or missing arguments.
+instance, an unknown method, an invalid ``--ops`` or missing arguments.
 
 Usage (from anywhere)::
 
@@ -42,6 +53,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COURSE_TOOLS = ROOT / "third_party" / "imtma-2ia-combinopt2026"
 CASES = ROOT / "solver" / "tests" / "cases"
+SESSION1 = ROOT / "results" / "session1_greedy" / "per_instance.csv"
+ALL_OPS = "main,2opt,relocate,resat"
+STDERR_LIMIT = 48 * 1024  # bytes; the harness captures 64 KiB and truncates the end
 
 if not (COURSE_TOOLS / "sttrpsd" / "scoring.py").is_file():
     raise SystemExit(f"Course tools not found in {COURSE_TOOLS}. Run: git submodule update --init")
@@ -53,7 +67,8 @@ from sttrpsd.harness import run_benchmark  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record as record_module  # noqa: E402  (sibling script)
 
-COST_PATTERN = re.compile(r"cost=([0-9.eE+-]+)")
+FINAL_LINE = re.compile(r"^method=(\S+) status=(\S+) cost=([0-9.eE+-]+) time=")
+STOP_PATTERN = re.compile(r" stop=(\S+)")
 
 
 class Checker:
@@ -111,12 +126,77 @@ def leftover_temporaries(directory: Path) -> list[Path]:
     return [path for path in directory.iterdir() if ".tmp" in path.name]
 
 
-def check_instance(checker: Checker, solver: Path, source: Path, work: Path,
-                   other_cwd: Path) -> dict | None:
-    """Solve one instance from an unrelated cwd, through paths with spaces and Ω.
+def final_line(stderr: str) -> re.Match | None:
+    """The summary line, which must be the last nonempty line of stderr."""
+    lines = [line for line in stderr.splitlines() if line.strip()]
+    return FINAL_LINE.match(lines[-1]) if lines else None
+
+
+def solve_and_score(checker: Checker, solver: Path, instance_path: Path, solution_path: Path,
+                    label: str, cwd: Path, method: str | None) -> tuple[float, dict, str] | None:
+    """Run one method, score its solution and check the common requirements.
+
+    Args:
+        checker: Result collector.
+        solver: Solver executable.
+        instance_path: Instance file.
+        solution_path: Where the solution is written.
+        label: Prefix of failure messages.
+        cwd: Working directory of the solver process.
+        method: ``--method`` value, or None for the default (what the harness runs).
 
     Returns:
-        A summary row (name, internal cost, scorer cost, time) or None on failure.
+        (scorer cost, scorer result, stderr), or None if the run failed.
+    """
+    extra = ["--method", method] if method else None
+    process, seconds = run_solver(solver, instance_path, solution_path, cwd=cwd, extra=extra)
+    if not checker.check(process.returncode == 0, f"{label}: exit code {process.returncode}: "
+                                                  f"{process.stderr.strip()[-300:]}"):
+        return None
+    if not checker.check(solution_path.is_file(), f"{label}: solution file missing"):
+        return None
+    checker.check(not leftover_temporaries(solution_path.parent), f"{label}: temporary file left behind")
+    checker.check(len(process.stderr.encode("utf-8")) < STDERR_LIMIT, f"{label}: stderr too long")
+    summary = final_line(process.stderr)
+    if not checker.check(summary is not None, f"{label}: stderr does not end with the summary line"):
+        return None
+
+    instance = load_instance(instance_path)
+    solution = json.loads(solution_path.read_text(encoding="utf-8"))
+    result = score_solution(instance, solution)
+    if not checker.check(result["feasible"], f"{label}: infeasible: {result['errors']}"):
+        return None
+    internal, official = float(summary.group(3)), result["cost"]
+    relative = abs(internal - official) / max(1.0, abs(official))
+    checker.check(relative <= 1e-9, f"{label}: internal cost {internal!r} != scorer {official!r}")
+    checker.check(summary.group(2) == "ok", f"{label}: status {summary.group(2)}")
+    metadata = solution.get("metadata", {})
+    expected = method or "ls"
+    checker.check(metadata.get("method") == expected, f"{label}: metadata.method")
+    if expected == "ls":
+        checker.check(metadata.get("ops") == ALL_OPS, f"{label}: metadata.ops")
+    else:
+        checker.check("ops" not in metadata, f"{label}: unexpected metadata.ops")
+    result["relative"] = relative
+    result["seconds"] = seconds
+    return official, result, process.stderr
+
+
+def session1_costs() -> dict[str, float]:
+    """Greedy costs recorded in Session 1 (seed 0), by instance name."""
+    if not SESSION1.is_file():
+        return {}
+    with SESSION1.open(encoding="utf-8", newline="") as stream:
+        return {row["instance"]: float(row["cost_seed0"]) for row in csv.DictReader(stream)
+                if row["solver"] == "Group 1 — greedy"}
+
+
+def check_instance(checker: Checker, solver: Path, source: Path, work: Path,
+                   other_cwd: Path, recorded: dict[str, float]) -> dict | None:
+    """Solve one instance (ls and greedy) from an unrelated cwd, through paths with spaces and Ω.
+
+    Returns:
+        A summary row (name, costs, moves, time) or None on failure.
     """
     input_dir = work / "input data Ω"
     output_dir = work / "run output é" / source.stem
@@ -124,41 +204,33 @@ def check_instance(checker: Checker, solver: Path, source: Path, work: Path,
     output_dir.mkdir(parents=True, exist_ok=True)
     instance_path = input_dir / f"{source.stem} copy.json"
     shutil.copyfile(source, instance_path)
-    solution_path = output_dir / "solution file.json"
 
-    process, seconds = run_solver(solver, instance_path, solution_path, cwd=other_cwd)
-    label = source.name
-    if not checker.check(process.returncode == 0, f"{label}: exit code {process.returncode}: "
-                                                  f"{process.stderr.strip()}"):
+    greedy = solve_and_score(checker, solver, instance_path, output_dir / "greedy solution.json",
+                             f"{source.name} (greedy)", other_cwd, "greedy")
+    ls = solve_and_score(checker, solver, instance_path, output_dir / "solution file.json",
+                         f"{source.name} (ls)", other_cwd, None)
+    if greedy is None or ls is None:
         return None
-    if not checker.check(solution_path.is_file(), f"{label}: solution file missing"):
-        return None
-    checker.check(not leftover_temporaries(output_dir), f"{label}: temporary file left behind")
-    checker.check(process.stderr.count("\n") <= 2, f"{label}: stderr is not short")
-
-    instance = load_instance(instance_path)
-    solution = json.loads(solution_path.read_text(encoding="utf-8"))
-    result = score_solution(instance, solution)
-    if not checker.check(result["feasible"], f"{label}: infeasible: {result['errors']}"):
-        return None
-    match = COST_PATTERN.search(process.stderr)
-    if not checker.check(match is not None, f"{label}: no cost on stderr"):
-        return None
-    internal = float(match.group(1))
-    official = result["cost"]
-    relative = abs(internal - official) / max(1.0, abs(official))
-    checker.check(relative <= 1e-9, f"{label}: internal cost {internal!r} != scorer {official!r}")
-    checker.check(solution.get("metadata", {}).get("method") == "greedy",
-                  f"{label}: metadata.method")
-    return {"name": instance.name, "internal": internal, "official": official,
-            "relative": relative, "seconds": seconds,
-            "satellites": result["n_satellites_used"], "trips": result["n_subroutes"]}
+    greedy_cost, _, _ = greedy
+    ls_cost, result, stderr = ls
+    checker.check(ls_cost <= greedy_cost + 1e-9 * max(1.0, greedy_cost),
+                  f"{source.name}: local search ({ls_cost}) worse than greedy ({greedy_cost})")
+    name = load_instance(instance_path).name
+    if name in recorded:
+        checker.check(abs(greedy_cost - recorded[name]) <= 1e-9 * max(1.0, recorded[name]),
+                      f"{source.name}: greedy {greedy_cost!r} != Session 1 {recorded[name]!r}")
+    stop = STOP_PATTERN.search(stderr)
+    checker.check(stop is not None and stop.group(1) == "local_optimum", f"{source.name}: stop reason")
+    return {"name": name, "greedy": greedy_cost, "ls": ls_cost, "relative": result["relative"],
+            "seconds": result["seconds"], "satellites": result["n_satellites_used"],
+            "trips": result["n_subroutes"], "traces": stderr.count("trace t=")}
 
 
 def check_toy_exact(checker: Checker, solver: Path, work: Path) -> None:
-    """Toy acceptance test, run with RELATIVE paths from the work directory."""
+    """Toy acceptance test of the greedy, run with RELATIVE paths from the work directory."""
     shutil.copyfile(COURSE_TOOLS / "examples" / "toy.json", work / "toy instance.json")
-    process, _ = run_solver(solver, "toy instance.json", "toy solution.json", cwd=work)
+    process, _ = run_solver(solver, "toy instance.json", "toy solution.json", cwd=work,
+                            extra=["--method", "greedy"])
     checker.check(process.returncode == 0, "toy (relative paths): exit code")
     produced = json.loads((work / "toy solution.json").read_text(encoding="utf-8"))
     expected = json.loads((COURSE_TOOLS / "examples" / "toy_solution.json").read_text(encoding="utf-8"))
@@ -195,10 +267,27 @@ def check_determinism_and_overwrite(checker: Checker, solver: Path, work: Path) 
         produced = json.loads(target.read_text(encoding="utf-8"))  # fails if old content kept
         checker.check(produced["metadata"]["seed"] == seed, f"seed {seed}: metadata.seed")
         routes.append((produced["main_route"], produced["truck_routes"]))
-    checker.check(routes[0] == routes[1] == routes[2], "greedy is not deterministic across seeds")
+    checker.check(routes[0] == routes[1] == routes[2], "local search is not deterministic across seeds")
     checker.check(not leftover_temporaries(work), "overwrite: temporary file left behind")
-    process, _ = run_solver(solver, instance, target, cwd=work, time_limit="1")
-    checker.check(process.returncode == 0, "--time-limit 1: exit code")
+
+
+def check_deadline(checker: Checker, solver: Path, work: Path) -> None:
+    """Short time limits: exit 0, feasible, on time; no budget at all gives stop=deadline."""
+    source = COURSE_TOOLS / "instances" / "public" / "STTRP-200-10-1-c.json"
+    instance = load_instance(source)
+    for limit, expected_stop in (("1", None), ("0.5", "deadline")):
+        target = work / f"deadline {limit}.json"
+        process, seconds = run_solver(solver, source, target, cwd=work, time_limit=limit)
+        label = f"--time-limit {limit}"
+        if not checker.check(process.returncode == 0, f"{label}: exit code"):
+            continue
+        checker.check(seconds < float(limit), f"{label}: took {seconds:.3f} s")
+        solution = json.loads(target.read_text(encoding="utf-8"))
+        checker.check(score_solution(instance, solution)["feasible"], f"{label}: infeasible")
+        stop = STOP_PATTERN.search(process.stderr)
+        if expected_stop:
+            checker.check(stop is not None and stop.group(1) == expected_stop,
+                          f"{label}: expected stop={expected_stop}")
 
 
 def check_failures(checker: Checker, solver: Path, work: Path) -> None:
@@ -217,6 +306,10 @@ def check_failures(checker: Checker, solver: Path, work: Path) -> None:
     toy = COURSE_TOOLS / "examples" / "toy.json"
     process, _ = run_solver(solver, toy, work / "s3.json", cwd=work, extra=["--method", "magic"])
     checker.check(process.returncode == 2, "unknown method: expected exit code 2")
+    for ops in (["--method", "greedy", "--ops", "main"], ["--ops", "swap"], ["--ops", ""]):
+        process, _ = run_solver(solver, toy, work / "s4.json", cwd=work, extra=ops)
+        checker.check(process.returncode == 2 and not (work / "s4.json").exists(),
+                      f"{' '.join(ops)}: expected exit code 2 and no solution")
     process = subprocess.run([str(solver), "--instance", str(toy)], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     checker.check(process.returncode == 2, "missing --solution: expected exit code 2")
@@ -257,6 +350,10 @@ def check_record_pipeline(checker: Checker, solver: Path, work: Path) -> None:
     with (destination / "traces.csv").open(encoding="utf-8", newline="") as stream:
         finals = [line for line in csv.DictReader(stream) if line["event"] == "final"]
     checker.check(len(finals) == 4, "record: one final trace point per run expected")
+    with (destination / "runs.csv").open(encoding="utf-8", newline="") as stream:
+        runs = list(csv.DictReader(stream))
+    checker.check(all(run["stop"] == "local_optimum" and run["ops"] == ALL_OPS and run["moves_2opt"] != ""
+                      for run in runs), "record: local search columns missing in runs.csv")
     try:
         record_module.record(run_dir, destination)
         checker.check(False, "record: existing experiment overwritten without --force")
@@ -288,21 +385,26 @@ def main() -> int:
         work = Path(directory)
         other_cwd = work / "unrelated cwd"
         other_cwd.mkdir()
+        recorded = session1_costs()
+        checker.check(len(recorded) == 10, "Session 1 greedy costs not found in results/")
         for source in instances:
-            row = check_instance(checker, solver, source, work, other_cwd)
+            row = check_instance(checker, solver, source, work, other_cwd, recorded)
             if row is not None:
                 rows.append(row)
         check_toy_exact(checker, solver, work / "unrelated cwd")
         check_unicode_name(checker, solver, work)
         check_determinism_and_overwrite(checker, solver, work)
+        check_deadline(checker, solver, work)
         check_failures(checker, solver, work)
         check_record_pipeline(checker, solver, work)
 
-    print(f"{'instance':30} {'solver cost':>18} {'scorer cost':>18} {'rel diff':>9} "
-          f"{'sats':>4} {'trips':>5} {'time s':>7}")
+    print(f"{'instance':30} {'greedy cost':>14} {'ls cost':>14} {'gain %':>7} {'rel diff':>9} "
+          f"{'sats':>4} {'trips':>5} {'traces':>6} {'time s':>7}")
     for row in rows:
-        print(f"{row['name'][:30]:30} {row['internal']:18.10f} {row['official']:18.10f} "
-              f"{row['relative']:9.1e} {row['satellites']:4d} {row['trips']:5d} {row['seconds']:7.3f}")
+        gain = 100.0 * (1.0 - row["ls"] / row["greedy"])
+        print(f"{row['name'][:30]:30} {row['greedy']:14.6f} {row['ls']:14.6f} {gain:7.2f} "
+              f"{row['relative']:9.1e} {row['satellites']:4d} {row['trips']:5d} {row['traces']:6d} "
+              f"{row['seconds']:7.3f}")
     print(f"\nintegration checks: {checker.passed} passed, {len(checker.failed)} failed")
     return 0 if not checker.failed else 1
 

@@ -23,9 +23,12 @@ report needs:
 
 Figures are added later in ``figures/`` by ``analysis/make_figures.py``.
 
-Trace format (for Sessions 2 and 3): a solver may print short lines
+Trace format (Sessions 2 and 3): a solver may print short lines
 ``trace t=<seconds> cost=<value>`` on stderr whenever it improves; the final
 line ``method=… status=… cost=… time=…s`` is recorded as the last point.
+Extra ``key=value`` fields after ``seed=…`` on that final line (the local
+search prints ``greedy_cost``, ``iterations``, ``moves=2opt:a,relocate:b,resat:c``,
+``stop`` and ``ops``) become columns of ``runs.csv``.
 
 Usage::
 
@@ -58,13 +61,18 @@ COURSE_TOOLS = ROOT / "third_party" / "imtma-2ia-combinopt2026"
 
 TRACE_LINE = re.compile(r"^trace t=([0-9.eE+-]+) cost=([0-9.eE+-]+)\s*$")
 FINAL_LINE = re.compile(r"^method=(\S+) status=(\S+) cost=([0-9.eE+-]+) time=([0-9.eE+-]+)s")
+KEY_VALUE = re.compile(r"(\w+)=(\S+)")
+
+# Local search fields of the final stderr line, as runs.csv columns (empty for the greedy).
+SEARCH_COLUMNS = ["greedy_cost", "iterations", "moves_2opt", "moves_relocate", "moves_resat",
+                  "stop", "ops"]
 
 RUN_COLUMNS = [
     "solver", "solver_slug", "ranked", "method", "instance", "n", "p", "truck_capacity",
     "geometry", "seed", "status", "cost", "main_cost", "subroute_cost", "reported_cost",
     "seconds", "returncode", "n_satellites_used", "n_subroutes", "bks", "cfrs", "paper_number",
     "gap_bks_pct", "gap_cfrs_pct", "normalized_score", "reference_cost", "baseline_cost",
-    "improvement_vs_baseline_pct", "errors",
+    "improvement_vs_baseline_pct", *SEARCH_COLUMNS, "errors",
 ]
 
 
@@ -112,7 +120,23 @@ def parse_stderr(text: str) -> tuple[list[tuple[float, float]], dict[str, str] |
         if summary:
             final = {"method": summary.group(1), "status": summary.group(2),
                      "cost": summary.group(3), "time": summary.group(4)}
+            final["extra"] = search_fields(line.strip())
     return points, final
+
+
+def search_fields(line: str) -> dict[str, str]:
+    """Local search fields of a final stderr line (empty dict for the greedy).
+
+    ``moves=2opt:7,relocate:6,resat:1`` is split into ``moves_2opt``,
+    ``moves_relocate`` and ``moves_resat``.
+    """
+    fields = dict(KEY_VALUE.findall(line))
+    extra = {key: fields[key] for key in ("greedy_cost", "iterations", "stop", "ops") if key in fields}
+    for item in fields.get("moves", "").split(","):
+        if ":" in item:
+            name, count = item.split(":", 1)
+            extra[f"moves_{name}"] = count
+    return extra
 
 
 def write_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]) -> None:
@@ -180,6 +204,7 @@ def build_run_rows(data: dict, run_dir: Path) -> tuple[list[dict], list[dict]]:
             "normalized_score": run.get("normalized_score"), "reference_cost": run.get("reference_cost"),
             "baseline_cost": run.get("baseline_cost"),
             "improvement_vs_baseline_pct": run.get("improvement_vs_baseline_pct"),
+            **{column: (final or {}).get("extra", {}).get(column) for column in SEARCH_COLUMNS},
             "errors": " | ".join(run.get("errors", [])),
         })
         for time_s, value in points:

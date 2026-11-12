@@ -206,12 +206,26 @@ bool Instance::from_json(const json::Value& document, Instance& instance, std::s
                 return false;
             }
             for (size_t j = 0; j < n; ++j) {
-                if (row.items[j].type != json::Value::Type::Number) {
-                    error = "distance.matrix entries must be numbers";
+                if (row.items[j].type != json::Value::Type::Number || row.items[j].number < 0.0) {
+                    error = "distance.matrix entries must be nonnegative numbers";
                     return false;
                 }
                 instance.distances_[static_cast<size_t>(dense_row[i]) * n +
                                     static_cast<size_t>(dense_row[j])] = row.items[j].number;
+            }
+        }
+        // Same rules as the official scorer. Symmetry is also what makes the
+        // 2-opt delta valid: a reversed segment keeps the length of its inner arcs.
+        for (size_t a = 0; a < n; ++a) {
+            if (instance.distances_[a * n + a] != 0.0) {
+                error = "explicit distance matrix diagonal must be zero";
+                return false;
+            }
+            for (size_t b = 0; b < a; ++b) {
+                if (instance.distances_[a * n + b] != instance.distances_[b * n + a]) {
+                    error = "explicit distance matrix must be symmetric";
+                    return false;
+                }
             }
         }
     } else {

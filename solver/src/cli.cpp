@@ -11,7 +11,7 @@
 namespace sttrpsd {
 
 const std::vector<std::string>& available_methods() {
-    static const std::vector<std::string> methods = {"greedy"};
+    static const std::vector<std::string> methods = {"greedy", "ls"};
     return methods;
 }
 
@@ -19,9 +19,12 @@ std::string usage_text() {
     std::string text =
         "Usage: sttrpsd_solver --instance <instance.json> --solution <solution.json>\n"
         "                      [--seed <int>=0] [--time-limit <seconds>=30] [--method <name>]\n"
+        "                      [--ops <list>]\n"
         "Methods:";
     for (const std::string& name : available_methods()) text += " " + name;
-    text += " (default: greedy)\n";
+    text += " (default: ls = greedy followed by local search)\n"
+            "--ops (only with --method ls): comma-separated subset of main,2opt,relocate,resat\n"
+            "      (default: all; the descent always uses the order 2opt, relocate, resat)\n";
     return text;
 }
 
@@ -57,6 +60,7 @@ bool parse_arguments(const std::vector<std::string>& arguments, Options& options
                      std::string& error) {
     bool has_instance = false;
     bool has_solution = false;
+    bool has_ops = false;
     for (size_t i = 0; i < arguments.size(); ++i) {
         const std::string& flag = arguments[i];
         if (flag == "--help" || flag == "-h") {
@@ -86,6 +90,9 @@ bool parse_arguments(const std::vector<std::string>& arguments, Options& options
             }
         } else if (flag == "--method") {
             options.method = value;
+        } else if (flag == "--ops") {
+            if (!LocalSearchOps::parse(value, options.ops, error)) return false;
+            has_ops = true;
         } else {
             error = "unknown argument " + flag;
             return false;
@@ -99,6 +106,10 @@ bool parse_arguments(const std::vector<std::string>& arguments, Options& options
     for (const std::string& name : available_methods()) known = known || name == options.method;
     if (!known) {
         error = "unknown method '" + options.method + "'";
+        return false;
+    }
+    if (has_ops && options.method != "ls") {
+        error = "--ops is only valid with --method ls";
         return false;
     }
     return true;

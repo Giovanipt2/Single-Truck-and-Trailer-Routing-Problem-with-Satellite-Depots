@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-50-10-2-c",
+  "main_route": [0, 10, 9, 8, 7, 6, 3, 5, 2, 1, 4, 0],
+  "truck_routes": [
+    {"satellite": 1, "customers": [17, 15, 18, 16, 20, 12, 14]},
+    {"satellite": 2, "customers": [38, 34, 22]},
+    {"satellite": 3, "customers": [24, 30, 28, 23, 33, 32]},
+    {"satellite": 4, "customers": [39, 40, 19, 35, 29, 11, 13, 21, 26]},
+    {"satellite": 5, "customers": [27, 31]},
+    {"satellite": 6, "customers": [25, 36, 37]},
+    {"satellite": 7, "customers": [50, 42]},
+    {"satellite": 8, "customers": [43, 46, 47, 45, 49, 41, 44, 48]},
+    {"satellite": 9, "customers": [53, 51, 60]},
+    {"satellite": 10, "customers": [58, 56, 59, 55, 54, 57, 52]}
+  ],
+  "metadata": {"method": "ls", "seed": 2, "ops": "main,2opt"}
+}

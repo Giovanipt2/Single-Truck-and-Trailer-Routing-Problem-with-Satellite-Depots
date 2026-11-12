@@ -74,10 +74,9 @@ public:
         return satellites_by_distance_[static_cast<size_t>(c - customer(0))];
     }
 
-    // Extension points for Session 2 (not implemented yet):
-    //  - k-nearest-neighbour lists between customers, to restrict relocate/swap moves;
-    //  - a cache of main-tour costs keyed by the set of open satellites, to evaluate
-    //    open/close-satellite moves quickly.
+    // Session 2 keeps the instance unchanged: the cache of main-tour costs per set of
+    // open satellites lives in main_tour.hpp. Neighbour lists (to restrict moves) were
+    // deliberately not added: the full scans take milliseconds.
 
     /**
      * @brief Builds an instance from a parsed JSON document.

@@ -4,7 +4,9 @@
  *
  * Run from the repository root (as `make test` does), or pass the repository
  * root as the first argument. Each failed CHECK prints file:line and the
- * expression; the exit code is 1 if any check failed.
+ * expression; the exit code is 1 if any check failed. The Session 2 tests
+ * (main tour and local search) live in local_search_tests.cpp and are run
+ * from main() below.
  */
 #include <cmath>
 #include <cstdint>
@@ -22,36 +24,13 @@
 #include "solution_io.hpp"
 #include "timer.hpp"
 
+#include "test_support.hpp"
+
 using namespace sttrpsd;
+using namespace sttrpsd_test;
 
-namespace {
+namespace sttrpsd_test {
 
-int g_checks = 0;
-int g_failures = 0;
-std::string g_root = ".";
-
-/** @brief Records one check; prints the failing expression and location. */
-#define CHECK(condition)                                                              \
-    do {                                                                              \
-        ++g_checks;                                                                   \
-        if (!(condition)) {                                                           \
-            ++g_failures;                                                             \
-            std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #condition); \
-        }                                                                             \
-    } while (0)
-
-/** @brief Path of a file relative to the repository root. */
-std::string path(const std::string& relative) { return g_root + "/" + relative; }
-
-/** @brief Path of an edge-case instance in solver/tests/cases. */
-std::string case_path(const std::string& name) { return path("solver/tests/cases/" + name); }
-
-/** @brief Path of a file in the professor's examples directory. */
-std::string example_path(const std::string& name) {
-    return path("third_party/imtma-2ia-combinopt2026/examples/" + name);
-}
-
-/** @brief Loads an instance file, recording a failed check if it cannot be read. */
 Instance load_or_fail(const std::string& file) {
     Instance instance;
     std::string error;
@@ -61,12 +40,9 @@ Instance load_or_fail(const std::string& file) {
     return instance;
 }
 
-/** @brief Builds an instance from inline JSON text; returns false on error. */
-bool instance_from_text(const std::string& text, Instance& instance, std::string& error) {
-    json::Value document;
-    if (!json::parse(text, document, error)) return false;
-    return Instance::from_json(document, instance, error);
-}
+}  // namespace sttrpsd_test
+
+namespace {
 
 /** @brief Converts dense nodes to original ids. */
 std::vector<std::int64_t> ids(const Instance& instance, const std::vector<int>& nodes) {
@@ -135,7 +111,14 @@ void test_cli() {
                            "--time-limit", "30"},
                           options, error));
     CHECK(options.instance_path == "a b.json" && options.seed == 2 && options.time_limit == 30.0);
-    CHECK(options.method == "greedy");
+    CHECK(options.method == "ls");  // the submitted method is the default (harness passes no --method)
+    CHECK(options.ops.to_string() == "main,2opt,relocate,resat");
+    Options ablation;
+    CHECK(parse_arguments({"--instance", "i", "--solution", "o", "--ops", "main,2opt"}, ablation, error));
+    CHECK(ablation.method == "ls" && ablation.ops.to_string() == "main,2opt");
+    Options greedy;
+    CHECK(parse_arguments({"--instance", "i", "--solution", "o", "--method", "greedy"}, greedy, error));
+    CHECK(greedy.method == "greedy");
     Options defaults;
     CHECK(parse_arguments({"--solution", "o", "--instance", "i"}, defaults, error));
     CHECK(defaults.seed == 0 && defaults.time_limit == 30.0);
@@ -146,6 +129,11 @@ void test_cli() {
     CHECK(!parse_arguments({"--instance", "i", "--solution", "o", "--method", "magic"}, bad, error));
     CHECK(!parse_arguments({"--instance", "i", "--solution", "o", "--colour", "x"}, bad, error));
     CHECK(!parse_arguments({"--instance"}, bad, error));
+    // --ops: only with ls, known items only, not empty.
+    CHECK(!parse_arguments({"--instance", "i", "--solution", "o", "--method", "greedy", "--ops", "main"},
+                           bad, error));
+    CHECK(!parse_arguments({"--instance", "i", "--solution", "o", "--ops", "swap"}, bad, error));
+    CHECK(!parse_arguments({"--instance", "i", "--solution", "o", "--ops", ""}, bad, error));
     Options help;
     CHECK(parse_arguments({"--help"}, help, error) && help.show_help);
 }
@@ -254,6 +242,18 @@ void test_instance_metrics() {
                              instance, error));
     CHECK(instance.distance(0, 1) == 5.0 && instance.distance(instance.dense_index(2), 0) == 7.0);
     CHECK(!instance_from_text(base + "\"distance\":{\"type\":\"manhattan\"}}", instance, error));
+    // Like the official scorer: explicit matrices must be symmetric, with a zero
+    // diagonal and nonnegative entries (the 2-opt delta relies on symmetry).
+    CHECK(!instance_from_text(base + "\"distance\":{\"type\":\"explicit\",\"node_order\":[2,0,1],"
+                                     "\"matrix\":[[0,7,4],[6,0,5],[4,5,0]]}}",
+                              instance, error));
+    CHECK(error.find("symmetric") != std::string::npos);
+    CHECK(!instance_from_text(base + "\"distance\":{\"type\":\"explicit\",\"node_order\":[2,0,1],"
+                                     "\"matrix\":[[1,7,4],[7,0,5],[4,5,0]]}}",
+                              instance, error));
+    CHECK(!instance_from_text(base + "\"distance\":{\"type\":\"explicit\",\"node_order\":[2,0,1],"
+                                     "\"matrix\":[[0,-7,4],[-7,0,5],[4,5,0]]}}",
+                              instance, error));
 }
 
 // ------------------------------------------------------------------ solution
@@ -315,6 +315,9 @@ void test_solution_json_roundtrip() {
     const std::string text = solution_to_json(instance, solution, "greedy", 7);
     CHECK(text.find("\"main_route\": [100, 3, 7, 100]") != std::string::npos);
     CHECK(text.find("\"metadata\": {\"method\": \"greedy\", \"seed\": 7}") != std::string::npos);
+    const std::string with_ops = solution_to_json(instance, solution, "ls", 0, "main,2opt");
+    CHECK(with_ops.find("\"metadata\": {\"method\": \"ls\", \"seed\": 0, \"ops\": \"main,2opt\"}") !=
+          std::string::npos);
     CHECK(text.find("cost") == std::string::npos);
     Solution back;
     std::string error;
@@ -379,6 +382,7 @@ int main(int argc, char** argv) {
     test_greedy_toy_acceptance();
     test_greedy_edge_cases();
     test_trivial_fallback();
+    run_local_search_tests();
     std::printf("unit tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -9,7 +9,7 @@ Group 1 — Metaheuristics course project, IMT Mines Alès (2026)
 ![C++17](https://img.shields.io/badge/solver-C%2B%2B17-00599C)
 ![no dependencies](https://img.shields.io/badge/solver%20dependencies-none-2ea44f)
 ![Python 3.10+](https://img.shields.io/badge/tools-Python%203.10%2B-3776AB)
-![status](https://img.shields.io/badge/status-session%201%20of%203-orange)
+![status](https://img.shields.io/badge/status-session%202%20of%203-orange)
 
 </div>
 
@@ -46,8 +46,8 @@ each stage stays available so that its contribution can be measured:
 
 | Stage | Method (`--method`) | Status | Average gap to best known |
 |---|---|---|---|
-| Session 1 — greedy constructor | `greedy` (default) | ✅ done | +37.0 % |
-| Session 2 — local search | `local_search` | ⏳ planned | – |
+| Session 1 — greedy constructor | `greedy` | ✅ done | +37.0 % |
+| Session 2 — greedy + local search | `ls` (**default**, submitted) | ✅ done | +7.5 % |
 | Session 3 — metaheuristic | to be decided | ⏳ planned | – |
 
 The **solver** is a single C++17 executable with no external dependency. It follows the
@@ -153,7 +153,7 @@ is used only for reporting.
 | **30 s wall-clock per run, including start-up**; one CPU; no threads, network or prompt | `Deadline` = limit − safety margin, measured from the first line of `main`; single-threaded |
 | A timeout, crash, nonzero exit, malformed or infeasible output **scores 0** | independent `validate()` before writing, safe fallback solution, atomic file write, exit code 0 |
 | The solution JSON accepts **only** the schema fields (no `cost` field) | exact schema output; cost and time go to stderr |
-| Seeds **0, 1, 2**; results must be reproducible | our own portable RNG (SplitMix64); the greedy is deterministic |
+| Seeds **0, 1, 2**; results must be reproducible | our own portable RNG (SplitMix64); the greedy and the local search are deterministic |
 | Ranking per run: `min(1, best cost among groups / our cost)` | every run counts: robustness first, then quality |
 | Keep the greedy, local search and final method **available and comparable** | `--method` switch; one recorded experiment per stage; same protocol |
 | The solver must be **general** (hidden instances) | instances are read as data; no hard-coded routes or tables |
@@ -194,22 +194,62 @@ The program also re-validates every solution with the scorer's rules before writ
 run takes a few milliseconds, even for `n = 200`.
 
 **Known limitation.** Rule 1 ignores the main-tour cost, so the greedy opens almost every
-satellite (18 of 20 on the 100-20 instances). This is the main target of Session 2.
+satellite (18 of 20 on the 100-20 instances). This was the main target of Session 2.
 Details: [docs/session1_method.md](docs/session1_method.md).
 
 ### 4.2 Local search (Session 2)
 
-*Planned.* We will start from the greedy solution and apply descent with neighbourhoods
-that act on the decisions the greedy fixed:
+**Intuition.** Start from the greedy solution and repeatedly apply the best small change
+that lowers the cost, until no such change exists (a *local optimum*) or the time runs
+out. The changes target exactly what the greedy fixed too early: the order inside trips,
+the trip of each customer, and the satellites that are open.
 
-- intra-trip 2-opt;
-- customer relocation and exchange between trips;
-- moving a customer or a trip to another satellite;
-- **opening and closing satellites**;
-- 2-opt on the main tour.
+**Three neighbourhoods**, explored with **best improvement** in a variable neighbourhood
+descent (VND):
 
-The stopping rule is no improving move left, or the deadline. Incremental move evaluations
-will be checked against the full `evaluate()`.
+| Neighbourhood | Move | Arcs removed → added | Capacity / coverage |
+|---|---|---|---|
+| 2-opt (intra-trip) | reverse customers `ci…cj` of a trip | `(r[i-1],r[i])`, `(r[j],r[j+1])` → `(r[i-1],r[j])`, `(r[i],r[j+1])` | unchanged (same trip) |
+| relocate | move customer `c` between `(u,v)` of the same or another trip | `(p,c)`, `(c,n)`, `(u,v)` → `(p,n)`, `(u,c)`, `(c,v)` | `load(B) + q_c ≤ QV` checked first; an emptied trip is deleted |
+| satellite change | a whole trip leaves from satellite `s'` instead of `s` | `(s,c1)`, `(ck,s)` → `(s',c1)`, `(ck,s')` | unchanged (same customers) |
+
+**Descent.**
+
+```
+sol ← greedy;  main tour ← main_tour(S)          S = satellites that have trips
+repeat:  for N in [2-opt, relocate, satellite change]:
+             best move of N; if δ < −ε: apply it and restart at 2-opt
+         until no neighbourhood improves (local optimum) or the deadline expires
+```
+
+**Main tour.** It is not a neighbourhood: it is a function of the set `S` of satellites
+that have trips. `main_tour(S)` is nearest neighbour followed by 2-opt / or-opt, cached per
+set. A move that opens or closes a satellite includes `main_cost(S') − main_cost(S)` in its
+delta. The heuristic matched the exhaustive optimum on 1065/1065 tested sets of up to 8
+satellites.
+
+**Incremental evaluation.** Each move is evaluated in O(1) from the arcs that change, and
+the result is checked several ways:
+
+- unit tests compare thousands of random deltas with `evaluate(after) − evaluate(before)`;
+- a brute-force scan confirms that the final solutions are local optima;
+- before writing, the solver re-validates the result and compares the tracked cost with
+  `evaluate()`. If either check fails, it falls back to the greedy solution.
+
+**Deliberately left out.**
+
+- Customer exchange (swap), cut for time and scope.
+- Randomness: the seeds have no effect yet.
+
+**Limitations.**
+
+- The descent stops at the first local optimum, after at most 13 ms.
+- Moving one customer at a time cannot merge trips when every intermediate step is
+  worse, so the QV = 2000 instances do not exploit the larger truck.
+- The random instances with 20 satellites keep 16–17 of them open.
+
+These are the targets of Session 3. Details, formulas and the questions we expect:
+[docs/session2_method.md](docs/session2_method.md).
 
 ### 4.3 Metaheuristic (Session 3)
 
@@ -228,12 +268,16 @@ local-search operators within the 30 s budget.
 ├── requirements.txt             same analysis environment for pip
 │
 ├── solver/                      C++17 solver (no dependencies)
-│   ├── src/                     main · cli · json · instance · solution · solution_io · greedy · timer · rng · platform
-│   │                            (+ local_search, metaheuristic in Sessions 2–3)
-│   └── tests/                   unit_tests.cpp + cases/*.json (edge-case instances)
+│   ├── src/                     main · cli · json · instance · solution · solution_io · greedy ·
+│   │                            main_tour · local_search · timer · rng · platform (+ metaheuristic in Session 3)
+│   └── tests/                   unit_tests.cpp · local_search_tests.cpp · test_support.hpp
+│                                + cases/*.json (edge-case instances)
 │
 ├── configs/                     harness configurations, one per experiment
-│   └── session1_greedy.json     (+ session2_local_search, session3_metaheuristic, final_comparison)
+│   ├── session1_greedy.json     greedy (+ Reference nearest)
+│   ├── session2_ls.json         greedy vs greedy + local search (+ Reference nearest)
+│   └── session2_ls_ablation.json  one configuration per local search component
+│                                (+ session3_metaheuristic, final_comparison)
 │
 ├── scripts/                     Python standard library only
 │   ├── sttrpsd_tools.py         runs the professor's `python -m sttrpsd …` from our repository
@@ -247,7 +291,9 @@ local-search operators within the 30 s budget.
 │
 ├── results/                     versioned experiment records
 │   ├── reference/               BKS and CFRS values from the paper
-│   └── session1_greedy/         (+ session2_local_search, session3_metaheuristic, final_comparison)
+│   ├── session1_greedy/
+│   ├── session2_ls/
+│   └── session2_ls_ablation/    (+ session3_metaheuristic, final_comparison)
 │
 ├── docs/                        method notes, experiment log, AI-usage log, README figures
 ├── report/                      LaTeX report
@@ -300,8 +346,12 @@ which gives a standalone `.exe` that also accepts non-ASCII paths.
 mkdir -p output
 ./bin/sttrpsd_solver --instance third_party/imtma-2ia-combinopt2026/examples/toy.json \
                      --solution output/toy_solution.json --seed 0 --time-limit 30
-# stderr: method=greedy status=ok cost=41.549823185463147 time=0.000646s seed=0
+# stderr (last line): method=ls status=ok cost=41.549823185463147 time=0.000690s seed=0 greedy_cost=41.549823185463147
+#                     iterations=1 moves=2opt:0,relocate:0,resat:0 stop=local_optimum ops=main,2opt,relocate,resat
 ```
+
+The local search also prints one `trace t=<s> cost=<c>` line per improvement (at most
+1000), which `scripts/record.py` collects for the convergence figures.
 
 | Argument | Meaning |
 |---|---|
@@ -309,7 +359,8 @@ mkdir -p output
 | `--solution PATH` | output solution JSON (its directory must exist), required |
 | `--seed N` | nonnegative integer, default 0 |
 | `--time-limit S` | wall-clock budget in seconds, default 30 |
-| `--method NAME` | `greedy` (default); later `local_search`, … |
+| `--method NAME` | `ls` (default: greedy + local search, the submitted method) or `greedy` (Session 1, unchanged) |
+| `--ops LIST` | `ls` only, for the ablation study: comma-separated subset of `main,2opt,relocate,resat` (default: all). Without `main`, the main tour is plain nearest neighbour |
 
 Exit codes: `0` success · `1` invalid or unreadable instance · `2` bad arguments ·
 `3` no valid solution · `4` the output cannot be written.
@@ -325,18 +376,29 @@ python3 scripts/sttrpsd_tools.py score --instance third_party/imtma-2ia-combinop
 ### 6.5 Tests
 
 ```bash
-make test       # 173 C++ unit checks + ~190 integration checks with the official scorer
+make test       # ~26 000 C++ unit checks + ~480 integration checks with the official scorer
 make sanitize   # the same suite under AddressSanitizer + UBSan (macOS/Linux)
 ```
 
+The unit tests include the local search checks:
+
+- incremental deltas against full recomputation, on random instances;
+- the edge cases of every move;
+- brute-force confirmation of local optima;
+- the main tour against exhaustive enumeration.
+
 The integration checks cover:
 
-- the toy acceptance test (exact solution and cost);
-- feasibility of all public instances and edge cases;
+- the toy acceptance test of the greedy (exact solution and cost);
+- feasibility of all public instances and edge cases, for `greedy` and `ls`;
 - solver cost equal to scorer cost (≤ 1e-9 relative);
+- local search never worse than the greedy, and the greedy equal to the recorded
+  Session 1 costs;
+- short time limits (`--time-limit 1`, and `0.5`, which forces `stop=deadline`);
+- stderr size;
 - paths with spaces and non-ASCII characters, and an unrelated working directory;
 - atomic overwrite of an existing solution;
-- error codes;
+- error codes (including invalid `--ops`);
 - a recorded mini-benchmark.
 
 ## 7. Running experiments
@@ -346,12 +408,22 @@ instances × seeds 0, 1, 2 × 30 s. It runs one or more solvers. The professor's
 nearest-neighbour constructor is included as an unranked reference.
 
 ```bash
-make bench EXPERIMENT=session1_greedy              # run only (output/session1_greedy_<timestamp>/)
-make bench EXPERIMENT=session1_greedy RECORD=1     # run and store in results/session1_greedy/
-make bench EXPERIMENT=session1_greedy RECORD=1 FORCE=1   # replace an existing record
-make record EXPERIMENT=session1_greedy RUN=output/session1_greedy_<timestamp>   # store an earlier run
-make figures EXPERIMENT=session1_greedy            # figures → results/session1_greedy/figures/
+make bench EXPERIMENT=session2_ls                  # run only (output/session2_ls_<timestamp>/)
+make bench EXPERIMENT=session2_ls RECORD=1         # run and store in results/session2_ls/
+make bench EXPERIMENT=session2_ls RECORD=1 FORCE=1 # replace an existing record
+make record EXPERIMENT=session2_ls RUN=output/session2_ls_<timestamp>   # store an earlier run
+make figures EXPERIMENT=session2_ls                # figures → results/session2_ls/figures/
+make bench EXPERIMENT=session2_ls_ablation RECORD=1 && make figures EXPERIMENT=session2_ls_ablation
 ```
+
+| Experiment | Solvers | Purpose |
+|---|---|---|
+| `session1_greedy` | greedy (`--method greedy`), Reference nearest | Session 1 baseline |
+| `session2_ls` | greedy, greedy + local search (default method), Reference nearest | the comparison required by the statement, in one harness run |
+| `session2_ls_ablation` | A0 greedy, A1 `--ops main`, A2 `main,2opt`, A3 `main,2opt,relocate`, A4 all | contribution of each component |
+
+To reproduce Session 1 exactly, use the tag `session1-greedy`, or run
+`make bench EXPERIMENT=session1_greedy` (its config pins `--method greedy`).
 
 The equivalent direct commands are `python3 scripts/bench.py --experiment … [--record]`
 and `python3 scripts/record.py --run … --experiment …`. On Windows, `bench.py` derives a
@@ -368,7 +440,7 @@ copy of the configuration that points to the `.exe`.
 |---|---|
 | `summary.md` | readable tables: leaderboard; per instance, the cost of **each seed**, mean, best, std, gap to BKS, satellites, trips, times |
 | `per_instance.csv` | the same per instance × solver (`cost_seed0..2, mean_cost, best_cost, worst_cost, std_cost, mean_gap_bks_pct, …`) |
-| `runs.csv` | one row per run: cost, main/trip cost, time, satellites, trips, gaps, normalised score |
+| `runs.csv` | one row per run: cost, main/trip cost, time, satellites, trips, gaps, normalised score; for the local search also `greedy_cost`, `iterations`, `moves_2opt/relocate/resat`, `stop`, `ops` |
 | `traces.csv` | (time, cost) points per run, for convergence plots |
 | `leaderboard.csv` | harness ranking |
 | `results.json`, `report.html`, `results.csv` | official harness outputs; open `report.html` in a browser to inspect routes |
@@ -380,10 +452,11 @@ copy of the configuration that points to the `.exe`.
 
 ```bash
 uv sync                                      # creates .venv/ with the pinned versions (uv.lock)
-make figures EXPERIMENT=session1_greedy      # = uv run python -m analysis.make_figures --experiment results/session1_greedy
+make figures EXPERIMENT=session2_ls          # = uv run python -m analysis.make_figures --experiment results/session2_ls
+make figures EXPERIMENT=session2_ls_ablation # adds --ablation (an EXPERIMENT name containing "ablation")
 # compare several experiments in one set of figures:
 uv run python -m analysis.make_figures --experiment results/session1_greedy \
-       --experiment results/session2_local_search --out results/final_comparison/figures
+       --experiment results/session2_ls --out results/final_comparison/figures
 ```
 
 Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, then
@@ -399,6 +472,7 @@ Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 | `satellites_opened` | satellites opened (vs available) and number of trips |
 | `convergence_<instance>` | best cost over time (local search and metaheuristic) |
 | `routes_<instance>` | route maps of every solver on the same instance |
+| `ablation` | (`--ablation`) mean gap per cumulative configuration, one grey line per instance, paper CFRS for reference |
 
 Colours always follow the method: greedy is blue, local search orange, metaheuristic aqua,
 and references grey. A figure can therefore show one method or all three. Every plotting
@@ -435,9 +509,45 @@ notes: [docs/experiment_log.md](docs/experiment_log.md).
   <img src="results/session1_greedy/figures/routes_STTRP-50-10-1-c.png" width="760" alt="Route maps">
 </p>
 
-### Session 2 — local search
+### Session 2 — greedy + local search (same instances, seeds and 30 s limit; 90/90 feasible)
 
-*To be added.*
+| Instance | BKS | Paper CFRS | Greedy | Gap | Greedy + LS | Gap | Moves 2opt/reloc/resat | Sats open | Time (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| STTRP-25-5-1-rd | 584.03 | 696.73 | 738.72 | +26.5 % | 584.03 | +0.0 % | 8/6/0 | 4/5 | 0.004 |
+| STTRP-25-5-2-rd | 508.48 | 640.01 | 719.38 | +41.5 % | 584.03 | +14.9 % | 5/4/0 | 4/5 | 0.003 |
+| STTRP-25-10-1-rd | 573.96 | 789.70 | 872.96 | +52.1 % | 580.72 | +1.2 % | 7/6/1 | 5/10 | 0.004 |
+| STTRP-50-5-2-c | 516.98 | 574.17 | 621.90 | +20.3 % | 560.17 | +8.4 % | 10/0/0 | 5/5 | 0.003 |
+| STTRP-50-10-1-c | 387.83 | 471.43 | 490.18 | +26.4 % | 396.63 | +2.3 % | 15/10/2 | 7/10 | 0.006 |
+| STTRP-50-10-2-c | 367.01 | 460.36 | 484.18 | +31.9 % | 405.61 | +10.5 % | 15/7/1 | 9/10 | 0.005 |
+| STTRP-100-20-1-rd | 1143.10 | 1392.01 | 1611.68 | +41.0 % | 1263.75 | +10.6 % | 21/18/1 | 17/20 | 0.006 |
+| STTRP-100-20-2-rd | 1060.75 | 1342.10 | 1527.57 | +44.0 % | 1196.98 | +12.8 % | 19/14/1 | 16/20 | 0.006 |
+| STTRP-200-10-1-c | 822.52 | 1004.80 | 1188.93 | +44.5 % | 870.41 | +5.8 % | 57/54/1 | 9/10 | 0.012 |
+| STTRP-200-10-2-c | 714.33 | 878.59 | 1011.86 | +41.7 % | 776.60 | +8.7 % | 54/39/1 | 9/10 | 0.013 |
+| **Average gap** | | **+23.4 %** | | **+37.0 %** | | **+7.5 %** | | | |
+
+- **Overall.** Greedy + local search lowers the average gap to the BKS from +37.0 % to
+  **+7.5 %**, and beats the paper's CFRS heuristic on all 10 instances. The three seeds
+  give identical results, and each run stops at a local optimum after at most 13 ms.
+- **Ablation** (mean gap):
+
+  | Configuration | greedy | + main tour | + 2-opt | + relocate | + satellite change |
+  |---|---:|---:|---:|---:|---:|
+  | Mean gap | 37.0 % | 29.3 % | 22.5 % | 11.4 % | 7.5 % |
+
+- **Hypothesis.** Re-optimising the main tour and 2-opt inside trips recover what
+  separates our greedy from the paper's CFRS (−5.5 % and −5.3 % of cost, as predicted).
+  The largest single gain comes from relocate, which also closes satellites.
+
+Full tables, ablation, hypothesis check and caveats:
+[docs/experiment_log.md](docs/experiment_log.md) and
+[results/session2_ls/summary.md](results/session2_ls/summary.md).
+
+<p align="center">
+  <img src="results/session2_ls_ablation/figures/ablation.png" width="640" alt="Ablation of the local search">
+</p>
+<p align="center">
+  <img src="results/session2_ls/figures/routes_STTRP-50-10-1-c.png" width="760" alt="Route maps: greedy, local search, reference">
+</p>
 
 ### Session 3 — metaheuristic and final comparison
 
@@ -454,15 +564,21 @@ notes: [docs/experiment_log.md](docs/experiment_log.md).
 3. **`Instance::load`** reads the file and parses the JSON (`json`). It validates the data,
    renumbers the nodes densely (depot 0, satellites, customers, each sorted by id), builds
    the N×N distance matrix and sorts the satellites by distance for each customer.
-4. **`solve()`** dispatches on `--method`. Session 1 runs `build_greedy` (cluster →
-   trips → main tour).
+4. **`solve()`** dispatches on `--method`.
+   - `greedy` runs `build_greedy` (cluster → trips → main tour).
+   - `ls` (the default) then runs `local_search`: the main tour is replaced by
+     `main_tour(S)`, and the VND applies the best 2-opt / relocate / satellite-change
+     move until none improves or the deadline expires.
+   - For `ls`, the result is re-validated and its tracked cost compared with
+     `evaluate()`. If either check fails, the greedy solution is used instead.
 5. **`validate()`** applies the scorer's rules. If it fails, the solver uses
    `build_trivial()`, which is validated as well.
 6. **`evaluate()`** recomputes the full cost. This is the source of truth.
 7. **`solution_to_json`** writes the official format with the original ids, and
    **`write_file_atomically`** saves it (temporary file + rename).
-8. One line goes to stderr (`method=… status=… cost=… time=…`), then the process exits
-   with code 0.
+8. Trace lines (`trace t=… cost=…`, local search only) and one final summary line go to
+   stderr (`method=… status=… cost=… time=… seed=…`, plus the move counts and the stop
+   reason for `ls`). The process then exits with code 0.
 9. The **harness** re-scores the file with the official checker and aggregates the
    results. `scripts/record.py` then stores everything in `results/<experiment>/`.
 
@@ -475,6 +591,8 @@ notes: [docs/experiment_log.md](docs/experiment_log.md).
 | `solution.*` | `Solution` / `Trip`, `evaluate()`, `validate()` |
 | `solution_io.*` | JSON writer and reader |
 | `greedy.*` | Session 1 constructor and the trivial fallback |
+| `main_tour.*` | main tour as a function of the open satellites (nearest neighbour + 2-opt/or-opt) and its cache |
+| `local_search.*` | Session 2: the three neighbourhoods (delta, best move, apply) and the VND loop |
 | `timer.hpp` / `rng.hpp` | `Stopwatch` + `Deadline`; portable SplitMix64 generator |
 | `platform.*` | OS-specific code: atomic replace, UTF-8 paths on Windows |
 

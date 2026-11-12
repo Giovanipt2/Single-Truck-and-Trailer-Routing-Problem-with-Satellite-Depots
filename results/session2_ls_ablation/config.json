@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "title": "Group 1 — Session 2 ablation: contribution of each local search component",
+  "instance_glob": "../third_party/imtma-2ia-combinopt2026/instances/public/*.json",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "time_limit": 30,
+  "notes": "Ablation of the local search: each configuration adds one component to the previous one (greedy; + main-tour re-optimisation; + 2-opt; + relocate; + satellite change = full local search). Same instances, seeds and 30 s limit. All configurations are ranked only so that the harness compares them with each other; this is not a submission.",
+  "solvers": [
+    {
+      "name": "A0 greedy",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "greedy"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "A1 + main",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--ops",
+        "main"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "A2 + 2opt",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--ops",
+        "main,2opt"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "A3 + relocate",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--ops",
+        "main,2opt,relocate"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "A4 + resat (full local search)",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--ops",
+        "main,2opt,relocate,resat"
+      ],
+      "include_in_ranking": true
+    }
+  ]
+}

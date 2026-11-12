@@ -3,8 +3,10 @@
 Examples (from the repository root, inside the analysis environment)::
 
     uv run python -m analysis.make_figures --experiment results/session1_greedy
+    uv run python -m analysis.make_figures --experiment results/session2_ls
+    uv run python -m analysis.make_figures --experiment results/session2_ls_ablation --ablation
     uv run python -m analysis.make_figures --experiment results/session1_greedy \\
-        --experiment results/session2_local_search --out results/final_comparison/figures
+        --experiment results/session2_ls --out results/final_comparison/figures
     uv run python -m analysis.make_figures --toy docs/figures/toy_solution
 
 Figures (PDF for LaTeX + PNG for Markdown) written to ``--out``
@@ -19,12 +21,18 @@ cost_decomposition      main tour vs truck trips (stacked)
 satellites_opened       satellites opened (vs p) and number of trips
 convergence_<inst>      best cost over time on selected instances
 routes_<inst>           route maps of every solver's seed-0 solution
+ablation                (``--ablation`` only) mean gap per cumulative configuration,
+                        in the solver order of the experiment's ``config.json``
 ======================  ======================================================
+
+With ``--ablation`` the per-instance figures above are also drawn, with the
+solvers in configuration order.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -60,6 +68,15 @@ def route_figures(experiments: list[Path], runs, instances: list[str], seed: int
     return written
 
 
+def ablation_labels(names: list[str]) -> list[str]:
+    """Short axis labels: ``"A2 + 2opt"`` -> ``"A2\\n+ 2opt"``, parentheses dropped."""
+    labels = []
+    for name in names:
+        head, _, tail = name.partition(" ")
+        labels.append(f"{head}\n{tail.split(' (')[0]}" if tail else head)
+    return labels
+
+
 def toy_figure(output_stem: Path, formats: list[str]) -> list[Path]:
     """Worked example of the course (examples/toy.json + toy_solution.json)."""
     instance = load_json(COURSE_TOOLS / "examples" / "toy.json")
@@ -82,6 +99,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0, help="seed of the solutions drawn in route maps")
     parser.add_argument("--formats", nargs="+", default=["pdf", "png"])
     parser.add_argument("--toy", type=Path, help="also draw the course toy example to this path stem")
+    parser.add_argument("--ablation", action="store_true",
+                        help="ablation experiment: add the ablation figure (configurations in config order)")
     args = parser.parse_args()
 
     written: list[Path] = []
@@ -93,6 +112,12 @@ def main() -> int:
         runs = load_runs(experiments)
         traces = load_traces(experiments)
         solvers = args.solvers
+        if args.ablation:
+            config = json.loads((experiments[0] / "config.json").read_text(encoding="utf-8"))
+            configurations = [solver["name"] for solver in config["solvers"]]
+            solvers = solvers or configurations
+            fig = plots.plot_ablation(runs, configurations, labels=ablation_labels(configurations))
+            written += save(fig, out, "ablation", args.formats)
         written += save(plots.plot_cost_by_instance(runs, solvers=solvers), out, "cost_by_instance", args.formats)
         written += save(plots.plot_gap_to_bks(runs, solvers=solvers), out, "gap_to_bks", args.formats)
         written += save(plots.plot_seed_dispersion(runs, solvers=solvers), out, "seed_dispersion", args.formats)
