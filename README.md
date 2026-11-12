@@ -75,6 +75,13 @@ up the trailer, continues to the next satellite, and finally returns to the depo
 (1; 3, 4), (2; 5) and (2; 6). With capacity QV = 10, customers 5 (q = 8) and 6 (q = 7)
 cannot share a trip. Total cost = 16 + 25.5498… = **41.5498…***
 
+
+
+<p align="center">
+  <img src="img/algorithms-19-00387-g001.png" width="560" alt="Cluster, satellite and clients example">
+</p>
+
+*Example illustrating a cluster of clients around a satellite depot.*
 The decisions are: **which satellites to use and in what order** (main tour), **which
 customers go to which satellite and trip**, and **the visiting order inside each trip**.
 The goal is to minimise the **total distance travelled**.
