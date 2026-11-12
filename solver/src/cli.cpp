@@ -11,7 +11,7 @@
 namespace sttrpsd {
 
 const std::vector<std::string>& available_methods() {
-    static const std::vector<std::string> methods = {"greedy", "ls"};
+    static const std::vector<std::string> methods = {"greedy", "ls", "vnd"};
     return methods;
 }
 
@@ -23,8 +23,8 @@ std::string usage_text() {
         "Methods:";
     for (const std::string& name : available_methods()) text += " " + name;
     text += " (default: ls = greedy followed by local search)\n"
-            "--ops (only with --method ls): comma-separated subset of main,2opt,relocate,resat\n"
-            "      (default: all; the descent always uses the order 2opt, relocate, resat)\n";
+            "--ops (only with --method ls/vnd): comma-separated subset of main,2opt,relocate,swap,resat\n"
+            "      (default: all; the descent always uses the order 2opt, relocate, swap, resat)\n";
     return text;
 }
 

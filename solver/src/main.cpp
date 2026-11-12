@@ -30,6 +30,7 @@
 #include "solution.hpp"
 #include "solution_io.hpp"
 #include "timer.hpp"
+#include "ls_search.hpp"
 
 namespace sttrpsd {
 namespace {
@@ -98,6 +99,43 @@ SolveResult solve(const Instance& instance, const Options& options, const Deadli
     }
 
     TraceLog trace(clock);
+
+    if (options.method == "vnd") {
+        VndOps vnd_ops;
+        vnd_ops.main = options.ops.main;
+        vnd_ops.two_opt = options.ops.two_opt;
+        vnd_ops.relocate = options.ops.relocate;
+        vnd_ops.swap = true;   // LocalSearchOps has no swap; VND always includes it
+        vnd_ops.resat = options.ops.resat;
+        VndStats vnd_stats;
+        result.solution = ls_search(instance, greedy, deadline, vnd_ops, vnd_stats,
+                                     [&trace](double cost) { trace.add(cost); });
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer),
+                      " greedy_cost=%.17g iterations=%d moves=2opt:%d,relocate:%d,swap:%d,resat:%d stop=%s ops=%s",
+                      vnd_stats.start_cost, vnd_stats.iterations, vnd_stats.moves_two_opt,
+                      vnd_stats.moves_relocate, vnd_stats.moves_swap, vnd_stats.moves_resat,
+                      vnd_stats.stop_reason.c_str(), vnd_ops.to_string().c_str());
+        result.details = buffer;
+
+        std::vector<std::string> errors;
+        if (!validate(instance, result.solution, errors)) {
+            report_errors("vnd", errors);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        const double recomputed = evaluate(instance, result.solution);
+        if (std::fabs(vnd_stats.tracked_cost - recomputed) > 1e-6 * std::max(1.0, std::fabs(recomputed))) {
+            std::fprintf(stderr, "warning: vnd tracked cost %.17g != evaluate() %.17g\n",
+                         vnd_stats.tracked_cost, recomputed);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        return result;
+    }
+
     LocalSearchStats stats;
     result.solution = local_search(instance, greedy, deadline, options.ops, stats,
                                    [&trace](double cost) { trace.add(cost); });
