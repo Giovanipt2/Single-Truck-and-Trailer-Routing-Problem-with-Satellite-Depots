@@ -208,11 +208,38 @@ Details: [docs/session1_method.md](docs/session1_method.md).
 
 **Intuition.** Start from the greedy solution and repeatedly apply the best small change
 that lowers the cost, until no such change exists (a *local optimum*) or the time runs
-out. The changes target exactly what the greedy fixed too early: the order inside trips,
-the trip of each customer, and the satellites that are open.
+out. The changes target exactly what the greedy fixed too early: the order of the
+satellites on the main tour, the order inside trips, the trip of each customer, and the
+satellites that are open.
 
-**Three neighbourhoods**, explored with **best improvement** in a variable neighbourhood
-descent (VND):
+**Two levels: what the search explores and what is derived.**
+
+- **The search explores the trips:** which trip serves each customer, in which order,
+  and from which satellite each trip leaves. These decisions define `S`, the set of
+  satellites that have at least one trip.
+- **The main tour is derived from `S`.** It depends only on which satellites are open,
+  so it is not searched as a neighbourhood. It is computed by a fixed procedure,
+  `main_tour(S)`, our "decoder" for the main tour:
+  1. nearest neighbour from the depot (the Session 1 rule);
+  2. then a descent on the sequence of **satellites**: 2-opt (reverse a segment of
+     satellites) and or-opt (move one satellite), best move first, until neither
+     improves.
+
+  The result is cached per set `S`.
+
+**Two different "2-opt".** The main-tour 2-opt works on **satellites**, inside
+`main_tour(S)`. The intra-trip 2-opt works on the **customers** of one trip and is
+neighbourhood 1 of the descent. In `--ops` and in the ablation they are `main` and
+`2opt`.
+
+| Component (`--ops`) | Acts on | Kind | When it runs |
+|---|---|---|---|
+| `main`: main-tour optimisation | order of the satellites on the main tour | part of `main_tour(S)`, not a move | once before the descent, and again whenever a move changes `S` |
+| `2opt`: intra-trip 2-opt | order of the customers of one trip | neighbourhood 1 | first in every pass of the descent |
+| `relocate` | trip and position of one customer | neighbourhood 2 | when 2-opt finds no improving move |
+| `resat`: satellite change | satellite of a whole trip | neighbourhood 3 | when 2-opt and relocate find no improving move |
+
+The three neighbourhoods (moves of the descent):
 
 | Neighbourhood | Move | Arcs removed → added | Capacity / coverage |
 |---|---|---|---|
@@ -220,20 +247,56 @@ descent (VND):
 | relocate | move customer `c` between `(u,v)` of the same or another trip | `(p,c)`, `(c,n)`, `(u,v)` → `(p,n)`, `(u,c)`, `(c,v)` | `load(B) + q_c ≤ QV` checked first; an emptied trip is deleted |
 | satellite change | a whole trip leaves from satellite `s'` instead of `s` | `(s,c1)`, `(ck,s)` → `(s',c1)`, `(ck,s')` | unchanged (same customers) |
 
-**Descent.**
+**Exact sequence of one run** (`--method ls`):
 
 ```
-sol ← greedy;  main tour ← main_tour(S)          S = satellites that have trips
-repeat:  for N in [2-opt, relocate, satellite change]:
-             best move of N; if δ < −ε: apply it and restart at 2-opt
-         until no neighbourhood improves (local optimum) or the deadline expires
+1. greedy (Session 1): clusters → trips → main tour by nearest neighbour
+2. S ← satellites that have trips;  main tour ← main_tour(S)
+       (nearest neighbour + 2-opt / or-opt on the satellites; done once, before the descent)
+3. variable neighbourhood descent (VND), best improvement in each neighbourhood:
+       repeat:
+           best intra-trip 2-opt          if δ < −ε: apply, restart at 2-opt
+           else best relocate             if δ < −ε: apply, restart at 2-opt
+           else best satellite change     if δ < −ε: apply, restart at 2-opt
+           else stop: local optimum       (or stop earlier when the deadline expires)
+4. validate() + evaluate() → write the solution
 ```
 
-**Main tour.** It is not a neighbourhood: it is a function of the set `S` of satellites
-that have trips. `main_tour(S)` is nearest neighbour followed by 2-opt / or-opt, cached per
-set. A move that opens or closes a satellite includes `main_cost(S') − main_cost(S)` in its
-delta. The heuristic matched the exhaustive optimum on 1065/1065 tested sets of up to 8
+**How the main tour follows the moves.** A relocate or satellite change may open or close
+a satellite, which changes `S` into `S'`.
+
+- **Evaluation.** The move's delta already includes `main_cost(S') − main_cost(S)`,
+  where `main_cost(S')` comes from the same `main_tour` procedure. Closing a satellite
+  is therefore judged with the main tour already re-optimised for `S'`, not with the
+  old tour minus one stop.
+- **Application.** The main tour becomes `main_tour(S')`.
+- **Moves that keep `S`** (every intra-trip 2-opt and most relocates) leave the main
+  tour unchanged: it depends only on `S`, so there is nothing to re-optimise.
+
+The heuristic matched the exhaustive optimum on 1065/1065 tested sets of up to 8
 satellites.
+
+**Why this order: 2-opt → relocate → satellite change.** The order was chosen on
+principle, not tuned on the results.
+
+- **From local to structural.** The intra-trip 2-opt only reorders one trip (no change
+  of load, assignment or satellites). Relocate changes the trip of one customer and can
+  close a satellite. A satellite change moves a whole trip. Small changes are exhausted
+  before larger ones are tried (the usual VND principle).
+- **Large moves are judged on clean routes.** Because every improvement sends the search
+  back to 2-opt, the trips are free of crossings whenever relocate or a satellite change
+  is evaluated. This matters for the satellite change, whose delta depends on the first
+  and last customers of the trip. It also comes after relocate, which leaves small trips
+  that are easy to move to another satellite.
+- **Cheapest first.** The first neighbourhood is scanned after every improvement, so it
+  should be the cheapest. The 2-opt scan has a few hundred moves; the relocate scan has
+  up to about 45 000 at n = 200.
+
+**Ablation names.** A0–A4 (`results/session2_ls_ablation/`) are experiment configurations
+that switch components on one at a time: greedy, `+ main`, `+ 2opt`, `+ relocate`,
+`+ resat`. They are not steps of the algorithm. Each component's measured gain depends on
+which components are already on, so it should be read as "what this step added in this
+order".
 
 **Incremental evaluation.** Each move is evaluated in O(1) from the arcs that change, and
 the result is checked several ways:
