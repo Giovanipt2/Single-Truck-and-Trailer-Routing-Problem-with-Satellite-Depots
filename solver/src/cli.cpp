@@ -11,7 +11,7 @@
 namespace sttrpsd {
 
 const std::vector<std::string>& available_methods() {
-    static const std::vector<std::string> methods = {"greedy", "ls", "vnd", "vns", "sa"};
+    static const std::vector<std::string> methods = {"greedy", "ls", "vnd", "vns", "sa", "tabu"};
     return methods;
 }
 
@@ -23,7 +23,7 @@ std::string usage_text() {
         "Methods:";
     for (const std::string& name : available_methods()) text += " " + name;
     text += " (default: ls = greedy followed by local search)\n"
-            "--ops (only with --method ls/vnd/vns/sa): comma-separated subset of main,2opt,relocate,swap,resat\n"
+            "--ops (only with --method ls/vnd/vns/sa/tabu): comma-separated subset of main,2opt,relocate,swap,resat\n"
             "      (default: all; the descent always uses the order 2opt, relocate, swap, resat)\n";
     return text;
 }
@@ -108,7 +108,7 @@ bool parse_arguments(const std::vector<std::string>& arguments, Options& options
         error = "unknown method '" + options.method + "'";
         return false;
     }
-    if (has_ops && options.method != "ls" && options.method != "vnd" && options.method != "vns" && options.method != "sa") {
+    if (has_ops && options.method != "ls" && options.method != "vnd" && options.method != "vns" && options.method != "sa" && options.method != "tabu") {
         error = "--ops is only valid with --method ls";
         return false;
     }
