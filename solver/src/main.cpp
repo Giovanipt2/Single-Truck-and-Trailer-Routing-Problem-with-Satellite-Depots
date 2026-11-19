@@ -31,6 +31,8 @@
 #include "solution_io.hpp"
 #include "timer.hpp"
 #include "ls_search.hpp"
+#include "ls_vns.hpp"
+#include "simulated_annealing.hpp"
 
 namespace sttrpsd {
 namespace {
@@ -136,6 +138,76 @@ SolveResult solve(const Instance& instance, const Options& options, const Deadli
         return result;
     }
 
+    if (options.method == "vns") {
+        VnsOps vns_ops;
+        vns_ops.main = options.ops.main;
+        vns_ops.two_opt = options.ops.two_opt;
+        vns_ops.relocate = options.ops.relocate;
+        vns_ops.swap = true;
+        vns_ops.resat = options.ops.resat;
+        VnsStats vns_stats;
+        result.solution = vns_search(instance, greedy, deadline, vns_ops, vns_stats,
+                                     rng,
+                                     [&trace](double cost) { trace.add(cost); });
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer),
+                      " greedy_cost=%.17g iterations=%d shakes=%d improvements=%d stop=%s ops=%s",
+                      vns_stats.start_cost, vns_stats.iterations, vns_stats.shakes,
+                      vns_stats.improvements, vns_stats.stop_reason.c_str(), vns_ops.to_string().c_str());
+        result.details = buffer;
+
+        std::vector<std::string> errors;
+        if (!validate(instance, result.solution, errors)) {
+            report_errors("vns", errors);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        const double recomputed = evaluate(instance, result.solution);
+        if (std::fabs(vns_stats.best_cost - recomputed) > 1e-6 * std::max(1.0, std::fabs(recomputed))) {
+            std::fprintf(stderr, "warning: vns best cost %.17g != evaluate() %.17g\n",
+                         vns_stats.best_cost, recomputed);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        return result;
+    }
+
+    if (options.method == "sa") {
+        SAStrategy sa_strategy;
+        sa_strategy.relocate = options.ops.relocate;
+        sa_strategy.swap = true;   // LocalSearchOps has no swap; SA always includes it
+        sa_strategy.two_opt = options.ops.two_opt;
+        SAStats sa_stats;
+        result.solution = sa_search(instance, greedy, deadline, sa_strategy, sa_stats,
+                                     rng,
+                                     [&trace](double cost) { trace.add(cost); });
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer),
+                      " greedy_cost=%.17g iterations=%d accepts=%d improvements=%d stop=%s ops=%s",
+                      sa_stats.start_cost, sa_stats.iterations, sa_stats.accepts,
+                      sa_stats.improvements, sa_stats.stop_reason.c_str(), sa_strategy.to_string().c_str());
+        result.details = buffer;
+
+        std::vector<std::string> errors;
+        if (!validate(instance, result.solution, errors)) {
+            report_errors("sa", errors);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        const double recomputed = evaluate(instance, result.solution);
+        if (std::fabs(sa_stats.best_cost - recomputed) > 1e-6 * std::max(1.0, std::fabs(recomputed))) {
+            std::fprintf(stderr, "warning: sa best cost %.17g != evaluate() %.17g\n",
+                         sa_stats.best_cost, recomputed);
+            result.solution = greedy;
+            result.status = "greedy_fallback";
+            return result;
+        }
+        return result;
+    }
+
     LocalSearchStats stats;
     result.solution = local_search(instance, greedy, deadline, options.ops, stats,
                                    [&trace](double cost) { trace.add(cost); });
@@ -205,7 +277,7 @@ int run(const std::vector<std::string>& arguments, const Stopwatch& clock) {
     }
     const double cost = evaluate(instance, solution);  // full recomputation
 
-    const std::string ops = options.method == "ls" ? options.ops.to_string() : "";
+    const std::string ops = (options.method == "ls" || options.method == "vnd" || options.method == "vns" || options.method == "sa") ? options.ops.to_string() : "";
     const std::string text = solution_to_json(instance, solution, options.method, options.seed, ops);
     if (!write_file_atomically(options.solution_path, text, error)) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
