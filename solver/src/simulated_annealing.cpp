@@ -1,6 +1,13 @@
 /**
  * @file simulated_annealing.cpp
- * @brief Implementation of Simulated Annealing for STTRPSD.
+ * @brief Optimized Simulated Annealing for STTRPSD.
+ *
+ * Optimizations inspired by reference implementations:
+ *   1. Check K random neighbours per iteration, keep the best.
+ *   2. Adaptive shaking strength: grows with iterations-without-improvement.
+ *   3. Exponential temperature schedule: T = T0 * exp(-ae * iterations).
+ *   4. Sigmoid acceptance: 1 / (1 + exp(-delta / T)).
+ *   5. Reset local solution to best when a worse move is rejected.
  */
 #include "simulated_annealing.hpp"
 #include "greedy.hpp"
@@ -33,7 +40,7 @@ void rebuild_main_tour(const Instance& instance, Solution& sol) {
 }
 
 /** @brief Pick one random feasible move and apply it to @p sol.
- *  @return true if a move was applied, false if no move possible. */
+ *  @return true if a move was applied. */
 bool random_neighbour(const Instance& instance, Solution& sol, Rng& rng,
                       const SAStrategy& strat) {
     const int nt = static_cast<int>(sol.trips.size());
@@ -156,77 +163,134 @@ Solution sa_search(const Instance& instance, const Solution& start, const Deadli
     stats = SAStats();
     stats.start_cost = evaluate(instance, start);
     stats.best_cost = stats.start_cost;
-    stats.initial_temperature = 0.05 * std::max(1.0, stats.start_cost);
 
-    Solution current = start;
     Solution best = start;
-    double current_cost = stats.start_cost;
+    Solution current = start;
     double best_cost = stats.start_cost;
+    double current_cost = stats.start_cost;
 
-    double T = stats.initial_temperature;
-    const double alpha = 0.9995;
-    const double T_min = 1e-9;
+    // --- Estimate initial temperature from sampled deltas ---
+    double sum_abs_delta = 0.0;
+    int samples = 0;
+    {
+        Solution probe = start;
+        for (int s = 0; s < 50 && !deadline.expired(); ++s) {
+            Solution p = probe;
+            if (!random_neighbour(instance, p, rng, strategy)) continue;
+            rebuild_main_tour(instance, p);
+            const double c = evaluate(instance, p);
+            const double d = std::fabs(c - current_cost);
+            sum_abs_delta += d;
+            ++samples;
+            probe = p;  // keep walking so deltas stay relevant
+        }
+    }
+    const double mean_delta = samples > 0 ? sum_abs_delta / static_cast<double>(samples) : 1.0;
+    // T0 chosen so that a neutral move (delta = mean_delta) is accepted with ~50% probability
+    // under sigmoid: 1/(1+exp(-delta/T)) = 0.5 when delta=0; for delta=mean we want ~0.5-ish.
+    // Use T0 = mean_delta / ln(3) ≈ 0.91 * mean_delta gives decent exploration.
+    double T0 = mean_delta / 1.1;
+    if (T0 < 1e-6) T0 = 0.05 * std::max(1.0, stats.start_cost);
+    stats.initial_temperature = T0;
+
+    const double ae = 0.0005;      // exponential cooling rate
+    const int kMaxNeighbors = 5;   // neighbours to check per iteration
+    const int maxShake = 6;        // max shaking strength
+    const int shakeBase = 2;       // base number of shake moves
+
+    double T = T0;
+    int numItBetweenImprovement = 0;
+    int cntIters = 0;
 
     stats.iterations = 0;
     stats.accepts = 0;
     stats.improvements = 0;
 
-    while (!deadline.expired() && T > T_min) {
+    while (!deadline.expired() && T > 1e-9) {
         ++stats.iterations;
+        ++cntIters;
+        ++numItBetweenImprovement;
 
-        // --- 1. Generate random neighbour ---
-        Solution neighbour = current;
-        if (!random_neighbour(instance, neighbour, rng, strategy)) {
-            T *= alpha;
+        // Exponential temperature schedule: T = T0 * exp(-ae * cntIters)
+        T = T0 * std::exp(-ae * static_cast<double>(cntIters));
+
+        // Adaptive shaking strength: grows when we go long without improvement
+        int k = std::min(shakeBase + numItBetweenImprovement / 20, maxShake);
+
+        // --- Check kMaxNeighbors random neighbours, keep the best ---
+        Solution best_neighbor;
+        bool have_best_neighbor = false;
+        double best_neighbor_cost = 0.0;
+
+        for (int n = 0; n < kMaxNeighbors; ++n) {
+            Solution neighbor = current;
+            int shakes_applied = 0;
+            for (int s = 0; s < k; ++s) {
+                if (random_neighbour(instance, neighbor, rng, strategy)) {
+                    ++shakes_applied;
+                }
+            }
+            if (shakes_applied == 0) continue;
+
+            rebuild_main_tour(instance, neighbor);
+
+            // Apply VND to polish the neighbour
+            VndOps vnd_ops;
+            vnd_ops.main = true;
+            vnd_ops.two_opt = strategy.two_opt;
+            vnd_ops.relocate = strategy.relocate;
+            vnd_ops.swap = strategy.swap;
+            vnd_ops.resat = true;
+            VndStats vnd_stats;
+            Solution candidate = ls_search(instance, neighbor, deadline, vnd_ops, vnd_stats,
+                                           [&](double) {});
+
+            const double cand_cost = evaluate(instance, candidate);
+            if (!have_best_neighbor || cand_cost < best_neighbor_cost) {
+                best_neighbor = std::move(candidate);
+                best_neighbor_cost = cand_cost;
+                have_best_neighbor = true;
+            }
+        }
+
+        if (!have_best_neighbor) {
+            T *= 0.999;
             continue;
         }
 
-        // Rebuild main tour if satellites opened/closed
-        rebuild_main_tour(instance, neighbour);
+        const double delta = best_neighbor_cost - current_cost;
 
-        // --- 2. Local search: VND on shaken neighbour ---
-        VndOps vnd_ops;
-        vnd_ops.main = true;
-        vnd_ops.two_opt = strategy.two_opt;
-        vnd_ops.relocate = strategy.relocate;
-        vnd_ops.swap = strategy.swap;
-        vnd_ops.resat = true;
-        VndStats vnd_stats;
-        Solution candidate = ls_search(instance, neighbour, deadline, vnd_ops, vnd_stats,
-                                       [&](double) {});
-
-        // --- 3. Evaluate candidate (after VND) ---
-        const double candidate_cost = evaluate(instance, candidate);
-        const double delta = candidate_cost - current_cost;
-
-        // --- 3. Acceptance ---
+        // --- Acceptance: sigmoid for improvements (always), probabilistic for worsenings ---
         bool accept = false;
         if (delta <= 0.0) {
-            accept = true;
+            accept = true;  // always accept improvements
         } else if (T > 1e-15) {
-            const double p = std::exp(-delta / T);
+            const double p = 1.0 / (1.0 + std::exp(delta / T));  // sigmoid: 1/(1+exp(delta/T))
             accept = rng.uniform01() < p;
         }
 
         if (accept) {
-            current = std::move(candidate);
-            current_cost = candidate_cost;
+            current = std::move(best_neighbor);
+            current_cost = best_neighbor_cost;
             ++stats.accepts;
 
-            if (candidate_cost < best_cost - 1e-9 * std::max(1.0, best_cost)) {
+            if (current_cost < best_cost - 1e-9 * std::max(1.0, best_cost)) {
                 best = current;
-                best_cost = candidate_cost;
+                best_cost = current_cost;
                 stats.best_cost = best_cost;
                 ++stats.improvements;
+                numItBetweenImprovement = 0;  // reset stagnation counter
                 if (on_improvement) on_improvement(best_cost);
             }
+        } else {
+            // Reset local solution to best (don't drift away from incumbent)
+            current = best;
+            current_cost = best_cost;
         }
-
-        T *= alpha;
     }
 
     stats.final_temperature = T;
-    stats.stop_reason = (T <= T_min) ? "temperature_min" : "deadline";
+    stats.stop_reason = (T <= 1e-9) ? "temperature_min" : "deadline";
     return best;
 }
 
