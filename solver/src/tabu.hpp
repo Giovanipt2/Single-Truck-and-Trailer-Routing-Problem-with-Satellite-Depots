@@ -2,19 +2,17 @@
  * @file tabu.hpp
  * @brief Tabu Search (TS) outer algorithm for STTRPSD.
  *
- * Tabu Search maintains a short-term memory (tabu list) of recently applied
- * moves to prevent cycling, and an aspiration criterion that allows a tabu
- * move if it improves the best-known solution.
+ * Best-improvement Tabu Search with:
+ *   - Short-term memory (tabu list) preventing cycling
+ *   - Aspiration criterion: tabu moves accepted if they beat global best
+ *   - Diversification: perturbs and restarts when stuck
+ *   - Warm start: can begin from any feasible solution (SA/VNS result)
  *
- * Neighbourhood operators (in fixed order, best-improvement):
- *   1. Relocate  : move one customer to another trip / position (respecting capacity)
- *   2. Swap      : exchange two customers between two different trips
- *   3. 2-opt     : reverse a customer segment inside one trip
- *   4. Resat     : reassign a whole trip to another satellite
- *
- * Every move is evaluated incrementally (delta cost).  The best non-tabu
- * neighbour is applied each iteration; tabu neighbours are accepted only if
- * they improve the incumbent best cost (aspiration).
+ * Neighbourhoods (best-improvement, fixed scan order):
+ *   1. Relocate : move segment of 1-3 customers between trips
+ *   2. Swap     : exchange two customers between trips
+ *   3. 2-opt    : reverse segment inside a trip
+ *   4. Resat    : reassign trip to another satellite
  */
 #pragma once
 
@@ -31,15 +29,17 @@ namespace sttrpsd {
 
 class Rng;
 
-/** @brief Which neighbourhoods Tabu Search may use. */
+/** @brief Tabu Search configuration. */
 struct TabuStrategy {
     bool relocate = true;
     bool swap = true;
     bool two_opt = true;
     bool resat = true;
 
-    /** @brief Tabu tenure (iterations a move stays forbidden). */
-    int tenure = 7;
+    int tenure = 4;                  ///< tabu tenure (iterations a move stays forbidden)
+    int max_no_improve = 500;        ///< diversification: restart if no best improvement for N iters
+    int perturb_strength = 3;        ///< number of random relocates during diversification
+    double diversify_threshold = 0.05; ///< accept worse moves up to this fraction during restart
 
     std::string to_string() const;
 };
@@ -48,22 +48,20 @@ struct TabuStrategy {
 struct TabuStats {
     double start_cost = 0.0;
     double best_cost = 0.0;
-    int iterations = 0;         ///< total iterations performed
-    int tabu_rejected = 0;      ///< moves rejected because tabu
-    int aspiration_used = 0;    ///< tabu moves accepted via aspiration
-    std::string stop_reason;    ///< "deadline" or "time_limit"
+    int iterations = 0;
+    int tabu_rejected = 0;
+    int aspiration_used = 0;
+    int diversifications = 0;
+    std::string stop_reason;
 };
 
 /**
  * @brief Tabu Search search.
- *
- * @param instance  Problem data.
- * @param start     Initial feasible solution (greedy in practice).
+ * @param start     Initial feasible solution (SA/VNS result in practice).
  * @param deadline  Wall-clock budget.
- * @param strategy  Which neighbourhoods and tabu tenure to use.
+ * @param strategy  Tabu configuration.
  * @param stats     Output statistics.
- * @param rng       Random generator (reproducible via --seed; used only for
- *                  tie-breaking among equal-delta moves).
+ * @param rng       Random generator.
  * @param on_improvement  Callback when a new best cost is found.
  * @return Best solution found before the deadline.
  */

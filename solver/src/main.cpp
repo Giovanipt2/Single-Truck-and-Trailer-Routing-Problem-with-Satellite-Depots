@@ -210,20 +210,32 @@ SolveResult solve(const Instance& instance, const Options& options, const Deadli
     }
 
     if (options.method == "tabu") {
+        // Warm start: run VNS first to get a good starting solution
         TabuStrategy tabu_strategy;
         tabu_strategy.relocate = options.ops.relocate;
         tabu_strategy.swap = true;
         tabu_strategy.two_opt = options.ops.two_opt;
         tabu_strategy.resat = options.ops.resat;
+
+        VnsOps vns_ops;
+        vns_ops.relocate = true;
+        vns_ops.swap = true;
+        vns_ops.two_opt = options.ops.two_opt;
+        vns_ops.resat = options.ops.resat;
+        VnsStats vns_stats;
+        Solution vns_start = vns_search(instance, greedy, deadline, vns_ops, vns_stats,
+                                         rng,
+                                         [&trace](double cost) { trace.add(cost); });
+
         TabuStats tabu_stats;
-        result.solution = tabu_search(instance, greedy, deadline, tabu_strategy, tabu_stats,
+        result.solution = tabu_search(instance, vns_start, deadline, tabu_strategy, tabu_stats,
                                        rng,
                                        [&trace](double cost) { trace.add(cost); });
-        char buffer[256];
+        char buffer[512];
         std::snprintf(buffer, sizeof(buffer),
-                      " greedy_cost=%.17g iterations=%d tabu_rejected=%d aspiration=%d stop=%s ops=%s",
-                      tabu_stats.start_cost, tabu_stats.iterations, tabu_stats.tabu_rejected,
-                      tabu_stats.aspiration_used, tabu_stats.stop_reason.c_str(),
+                      " greedy_cost=%.17g vns_cost=%.17g iterations=%d tabu_rejected=%d aspiration=%d stop=%s ops=%s",
+                      tabu_stats.start_cost, vns_stats.start_cost, tabu_stats.iterations,
+                      tabu_stats.tabu_rejected, tabu_stats.aspiration_used, tabu_stats.stop_reason.c_str(),
                       tabu_strategy.to_string().c_str());
         result.details = buffer;
 

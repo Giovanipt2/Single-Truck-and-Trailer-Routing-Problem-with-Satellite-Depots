@@ -7,7 +7,7 @@
  *   2. Score each with incremental delta cost.
  *   3. Pick the best non-tabu neighbour; if the best is tabu but passes
  *      aspiration (improves global best), accept it anyway.
- *   4. Apply the move, update the tabu list with expiration = iteration + tenure.
+ *   4. Apply the move, update the tabu list with expiration = iteration + kTabuTenure.
  *   5. Track best-known solution; repeat until deadline.
  *
  * Tabu attributes forbid reversing a recent move:
@@ -150,7 +150,8 @@ struct TabuResatMove {
     double delta = 0.0;
     bool valid = false;
 };
-};
+}  // namespace
+
 
 // ============================================================ Relocate scan
 
@@ -214,9 +215,9 @@ TabuRelocateMove best_relocate(const Solution& sol, const Instance& in,
                         }
                     }
                 }
-                    }
-                }
             }
+            }
+        }
     return best;
 }
 
@@ -327,9 +328,9 @@ TabuTwoOptMove best_two_opt(const Solution& sol, const Instance& in,
                     best.delta = delta;
                     best.valid = true;
                 }
-                }
             }
         }
+    }
     return best;
 }
 
@@ -413,6 +414,38 @@ void apply_two_opt(Solution& sol, const TabuTwoOptMove& mv) {
 void apply_resat(Solution& sol, const TabuResatMove& mv) {
     sol.trips[static_cast<size_t>(mv.trip)].satellite = mv.new_satellite;
 }
+// Tabu search constants
+const int kTabuTenure = 5;
+const int kMaxStagnation = 150;
+
+/** @brief Apply k random relocate perturbations to escape local optima. */
+void perturb(Solution& sol, const Instance& in, Rng& rng, int k) {
+    const int nt = static_cast<int>(sol.trips.size());
+    const double limit = capacity_limit(in);
+    for (int z = 0; z < k; ++z) {
+        if (nt == 0) break;
+        int from = static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(nt)));
+        const int k_from = static_cast<int>(sol.trips[static_cast<size_t>(from)].customers.size());
+        if (k_from == 0) continue;
+        int pos = static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(k_from))) + 1;
+        int customer = sol.trips[static_cast<size_t>(from)].customers[static_cast<size_t>(pos - 1)];
+        if (in.demand(customer) > limit) continue;
+
+        sol.trips[static_cast<size_t>(from)].customers.erase(
+            sol.trips[static_cast<size_t>(from)].customers.begin() + (pos - 1));
+        if (sol.trips[static_cast<size_t>(from)].customers.empty())
+            sol.trips.erase(sol.trips.begin() + from);
+
+        // New trip at random satellite
+        const int ns = in.num_satellites();
+        int sat = in.satellite(static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(ns))));
+        Trip ntrip;
+        ntrip.satellite = sat;
+        ntrip.customers.push_back(customer);
+        sol.trips.push_back(std::move(ntrip));
+    }
+
+}
 
 
 std::string TabuStrategy::to_string() const {
@@ -448,6 +481,8 @@ Solution tabu_search(const Instance& instance, const Solution& start, const Dead
     stats.iterations = 0;
     stats.tabu_rejected = 0;
     stats.aspiration_used = 0;
+    int iterations_since_improvement = 0;
+    int iterations_since_any_improvement = 0;
 
     while (!deadline.expired()) {
         ++stats.iterations;
@@ -480,7 +515,46 @@ Solution tabu_search(const Instance& instance, const Solution& start, const Dead
         consider(best_2opt.valid, best_2opt.delta, 2);
         consider(best_resat_m.valid, best_resat_m.delta, 3);
 
-        if (!have_move) break;
+        if (!have_move) {
+            ++iterations_since_any_improvement;
+            // Accept worsening move periodically to escape local optima
+            if (iterations_since_any_improvement > 100) {
+                const int nt = static_cast<int>(current.trips.size());
+                if (nt >= 2) {
+                    int from = static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(nt)));
+                    const int k_from = static_cast<int>(current.trips[static_cast<size_t>(from)].customers.size());
+                    if (k_from > 0) {
+                        int pos = static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(k_from))) + 1;
+                        int customer = current.trips[static_cast<size_t>(from)].customers[static_cast<size_t>(pos - 1)];
+                        const double limit = capacity_limit(instance);
+                        if (instance.demand(customer) <= limit) {
+                            current.trips[static_cast<size_t>(from)].customers.erase(
+                                current.trips[static_cast<size_t>(from)].customers.begin() + (pos - 1));
+                            const int ns = instance.num_satellites();
+                            int sat = instance.satellite(static_cast<int>(rng.uniform_below(static_cast<std::uint64_t>(ns))));
+                            Trip ntrip;
+                            ntrip.satellite = sat;
+                            ntrip.customers.push_back(customer);
+                            current.trips.push_back(std::move(ntrip));
+                            rebuild_main_tour(instance, current);
+                            current_cost = evaluate(instance, current);
+                            tabu.clear();
+                            iterations_since_any_improvement = 0;
+                            continue;
+                        }
+                    }
+                }
+            }
+            // Diversify: perturb when stuck
+            perturb(current, instance, rng, 3);
+            rebuild_main_tour(instance, current);
+            current_cost = evaluate(instance, current);
+            tabu.clear();
+            iterations_since_improvement = 0;
+            iterations_since_any_improvement = 0;
+            continue;
+        }
+        iterations_since_any_improvement = 0;
 
         bool is_tabu = false;
         if (move_type == 0 && best_rel.valid) {
@@ -518,32 +592,49 @@ Solution tabu_search(const Instance& instance, const Solution& start, const Dead
             apply_relocate(current, best_rel);
             const std::uint64_t key = hash2(static_cast<std::uint64_t>(best_rel.customer),
                                              static_cast<std::uint64_t>(best_rel.from_trip));
-            tabu[key] = iteration + tenure;
+            tabu[key] = iteration + kTabuTenure;
         } else if (move_type == 1 && best_swap_m.valid) {
             apply_swap(current, best_swap_m);
             const std::uint64_t key = hash2(static_cast<std::uint64_t>(best_swap_m.customer_a),
                                              static_cast<std::uint64_t>(best_swap_m.customer_b));
-            tabu[key] = iteration + tenure;
+            tabu[key] = iteration + kTabuTenure;
         } else if (move_type == 2 && best_2opt.valid) {
             apply_two_opt(current, best_2opt);
             const std::uint64_t key = hash2(static_cast<std::uint64_t>(best_2opt.trip),
                                              static_cast<std::uint64_t>(best_2opt.i * 1000 + best_2opt.j));
-            tabu[key] = iteration + tenure;
+            tabu[key] = iteration + kTabuTenure;
         } else if (move_type == 3 && best_resat_m.valid) {
             apply_resat(current, best_resat_m);
             const std::uint64_t key = hash2(static_cast<std::uint64_t>(best_resat_m.trip),
                                              static_cast<std::uint64_t>(best_resat_m.old_satellite));
-            tabu[key] = iteration + tenure;
+            tabu[key] = iteration + kTabuTenure;
         }
 
         rebuild_main_tour(instance, current);
         current_cost += best_delta;
 
+        // Periodic full re-evaluation to prevent delta drift
+        if (stats.iterations % 100 == 0) {
+            current_cost = evaluate(instance, current);
+        }
+
         if (current_cost < best_cost - 1e-9 * std::max(1.0, best_cost)) {
             best = current;
-            best_cost = current_cost;
+            best_cost = evaluate(instance, current);  // true cost
             stats.best_cost = best_cost;
+            iterations_since_improvement = 0;
             if (on_improvement) on_improvement(best_cost);
+        } else {
+            ++iterations_since_improvement;
+        }
+
+        // Diversification: perturb when stuck in local optimum
+        if (iterations_since_improvement >= kMaxStagnation) {
+            perturb(current, instance, rng, 3);
+            rebuild_main_tour(instance, current);
+            current_cost = evaluate(instance, current);
+            tabu.clear();
+            iterations_since_improvement = 0;
         }
     }
 
