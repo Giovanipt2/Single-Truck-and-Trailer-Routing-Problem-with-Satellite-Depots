@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-25-10-1-rd",
+  "main_route": [0, 5, 9, 4, 8, 1, 0],
+  "truck_routes": [
+    {"satellite": 1, "customers": [34, 28, 27, 32]},
+    {"satellite": 4, "customers": [31, 16, 26, 13, 12, 21]},
+    {"satellite": 5, "customers": [23, 29, 20]},
+    {"satellite": 9, "customers": [24, 18, 17, 19, 14, 25, 30, 22, 33, 11]},
+    {"satellite": 8, "customers": [35, 15]}
+  ],
+  "metadata": {"method": "ls", "seed": 8, "ops": "main,2opt,relocate,resat"}
+}

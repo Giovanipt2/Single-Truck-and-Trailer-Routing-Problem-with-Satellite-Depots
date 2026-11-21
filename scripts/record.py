@@ -28,7 +28,9 @@ Trace format (Sessions 2 and 3): a solver may print short lines
 line ``method=… status=… cost=… time=…s`` is recorded as the last point.
 Extra ``key=value`` fields after ``seed=…`` on that final line (the local
 search prints ``greedy_cost``, ``iterations``, ``moves=2opt:a,relocate:b,resat:c``,
-``stop`` and ``ops``) become columns of ``runs.csv``.
+``stop`` and ``ops``; the metaheuristic prints ``ls_cost``, ``restarts``,
+``daughters``, ``overshoot_ms``, ``config`` and other counters) become columns
+of ``runs.csv``.
 
 Usage::
 
@@ -64,6 +66,11 @@ FINAL_LINE = re.compile(r"^method=(\S+) status=(\S+) cost=([0-9.eE+-]+) time=([0
 KEY_VALUE = re.compile(r"(\w+)=(\S+)")
 
 # Local search fields of the final stderr line, as runs.csv columns (empty for the greedy).
+# Metaheuristic fields of the final stderr line (empty for greedy and ls).
+META_COLUMNS = ["ls_cost", "restarts", "generations", "daughters", "paper", "sat", "kick_fallbacks",
+                "close", "open", "same_as_mother",
+                "mother_updates", "best_updates", "rejected", "cache", "ms_per_daughter",
+                "overshoot_ms", "config"]
 SEARCH_COLUMNS = ["greedy_cost", "iterations", "moves_2opt", "moves_relocate", "moves_resat",
                   "stop", "ops"]
 
@@ -72,7 +79,7 @@ RUN_COLUMNS = [
     "geometry", "seed", "status", "cost", "main_cost", "subroute_cost", "reported_cost",
     "seconds", "returncode", "n_satellites_used", "n_subroutes", "bks", "cfrs", "paper_number",
     "gap_bks_pct", "gap_cfrs_pct", "normalized_score", "reference_cost", "baseline_cost",
-    "improvement_vs_baseline_pct", *SEARCH_COLUMNS, "errors",
+    "improvement_vs_baseline_pct", *SEARCH_COLUMNS, *META_COLUMNS, "errors",
 ]
 
 
@@ -125,13 +132,15 @@ def parse_stderr(text: str) -> tuple[list[tuple[float, float]], dict[str, str] |
 
 
 def search_fields(line: str) -> dict[str, str]:
-    """Local search fields of a final stderr line (empty dict for the greedy).
+    """Local search and metaheuristic fields of a final stderr line (empty for the greedy).
 
     ``moves=2opt:7,relocate:6,resat:1`` is split into ``moves_2opt``,
-    ``moves_relocate`` and ``moves_resat``.
+    ``moves_relocate`` and ``moves_resat``; a trailing ``%`` is dropped
+    (``same_as_mother=31.2%`` -> ``31.2``).
     """
     fields = dict(KEY_VALUE.findall(line))
-    extra = {key: fields[key] for key in ("greedy_cost", "iterations", "stop", "ops") if key in fields}
+    wanted = ("greedy_cost", "iterations", "stop", "ops", *META_COLUMNS)
+    extra = {key: fields[key].rstrip("%") for key in wanted if key in fields}
     for item in fields.get("moves", "").split(","):
         if ":" in item:
             name, count = item.split(":", 1)
@@ -204,7 +213,8 @@ def build_run_rows(data: dict, run_dir: Path) -> tuple[list[dict], list[dict]]:
             "normalized_score": run.get("normalized_score"), "reference_cost": run.get("reference_cost"),
             "baseline_cost": run.get("baseline_cost"),
             "improvement_vs_baseline_pct": run.get("improvement_vs_baseline_pct"),
-            **{column: (final or {}).get("extra", {}).get(column) for column in SEARCH_COLUMNS},
+            **{column: (final or {}).get("extra", {}).get(column)
+               for column in (*SEARCH_COLUMNS, *META_COLUMNS)},
             "errors": " | ".join(run.get("errors", [])),
         })
         for time_s, value in points:

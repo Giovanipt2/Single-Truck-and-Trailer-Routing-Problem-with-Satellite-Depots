@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-25-5-1-rd",
+  "main_route": [
+    0,
+    3,
+    0
+  ],
+  "truck_routes": [
+    {
+      "satellite": 3,
+      "customers": [
+        26,
+        10,
+        30,
+        23,
+        29,
+        22,
+        18,
+        24,
+        15,
+        13
+      ]
+    },
+    {
+      "satellite": 3,
+      "customers": [
+        19,
+        6,
+        12,
+        14,
+        17,
+        25,
+        20,
+        9,
+        11
+      ]
+    },
+    {
+      "satellite": 3,
+      "customers": [
+        16,
+        7,
+        21,
+        8,
+        27,
+        28
+      ]
+    }
+  ],
+  "metadata": {
+    "method": "baseline_nearest",
+    "seed": 2
+  }
+}

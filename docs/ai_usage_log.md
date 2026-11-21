@@ -9,19 +9,19 @@ it was checked.
 | Tool | Model | Used by | Purpose |
 |---|---|---|---|
 | Claude Code (VS Code extension) | Claude Opus 5.5 (`claude-opus-5-5`) | Giovani | repository structure, C++ implementation, test and benchmark scripts, documentation drafts |
-| Claude (chat, claude.ai) | _(model to be filled in by Giovani)_ | Giovani | Session 2 planning: neighbourhood packages, Python prototype, numerical reconstruction of the paper's CFRS |
+| Claude (chat, claude.ai) | _(model to be filled in by Giovani)_ | Giovani | Session 2 planning (neighbourhood packages, Python prototype, numerical reconstruction of the paper's CFRS); Session 3 planning (MS-ELS architecture, satellite kick, pull block, pheromone sampler, Python prototypes) |
 | _(add other tools here)_ | | | |
 
 ## How outputs were checked
 
 - Every C++ change was compiled with warnings enabled (`-Wall -Wextra -pedantic`) and
-  had to pass `make test`. That target runs 173 unit checks plus 189 integration checks,
-  and the integration checks score every produced solution with the professor's
-  independent scorer.
+  had to pass `make test`. That target ran 173 unit + 189 integration checks in Session 1
+  and 32 103 unit + 571 integration checks at the end of Session 3. The integration
+  checks score every produced solution with the professor's independent scorer.
 - `make sanitize` runs the same suite under AddressSanitizer and UBSan.
 - Acceptance test chosen by the team before any code was written: the greedy must
   reproduce `examples/toy_solution.json` exactly, with cost 41.54982318546315.
-- The AI's numerical claims were checked against the paper (Tables 2 and 5) and
+- The AI's numerical claims were checked against the paper (Tables 2, 5 and 6) and
   against the harness's `results.csv`.
 
 ## Session 1 log (2026-11-10)
@@ -60,6 +60,18 @@ it was checked.
 | 20 | Test bugs found and fixed by Claude Code (not solver bugs):<br>• edge-case solutions that did not serve every customer of their instance;<br>• a hand-made 2-opt case with a tie (δ = 0);<br>• an exact-equality check on loads that differ only in the last bits after reordering;<br>• an ad-hoc analysis script that briefly reported "greedy ≠ Session 1" because it mixed the Reference nearest rows. | Tests corrected. The greedy matches Session 1 exactly (difference 0.0), now checked automatically in `check_all.py`. | `make test`, `make sanitize`. |
 | 21 | Measured quality of the main-tour heuristic: optimal on 1065/1065 random sets of 1–8 satellites. | Reported as measured; no claim for larger sets. | Unit test with exhaustive enumeration. |
 | 22 | Limitations reported rather than "fixed":<br>• the QV = 2000 instances do not exploit the larger truck (identical or worse local optima);<br>• the 100-20 instances keep 16–17 satellites open;<br>• the descent ends after ≤ 13 ms. | No parameter or rule was changed to improve the numbers; these points motivate Session 3. | `docs/experiment_log.md`, `docs/session2_method.md` §7. |
+
+## Session 3 — metaheuristic (2026-11-19)
+
+| # | Exchange / suggestion | Decision | Check |
+|---|---|---|---|
+| 23 | Planning in the Claude **chat**. Claude proposed:<br>• building the paper's MS-ELS on top of the existing code, perturbing the giant tour (Concat → Mutate → Split, "Stage B");<br>• the satellite kick ("idea 1"), with a pull block to open a satellite;<br>• a pheromone sampler for the kick ("idea 2"). | The group chose to implement Split and the paper's MS-ELS first, with ideas 1 and 2 as additions switched on by options. The chat's Python prototypes were **not** verified independently by the group. | — |
+| 24 | Claude Code read the paper's PDF (§3–4, Tables 2–7) to check our stated facts. It found:<br>• the MS-ILS uses `ni = 20` and `nr = 125`, not `ni = 10`;<br>• in Algorithm 5, `b` is **not** reset at restarts (our prompt reset it);<br>• the paper's MS-ELS averages ≈ 0.29 % on our 10 instances. | MS-ILS dropped from scope. `b` follows the paper (team decision). The paper's MS-ELS values were stored in `results/reference/ms_els_villegas2010.csv`. | Values read from the PDF text. |
+| 25 | Claude Code's first plan included a hyper-parameter search (`m`, block size, proportional `bpert`), development seeds 100–109 and parallel runs. | **Rejected by the team** as excessive for the project's scope and report. Everything was fixed a priori; runs are in series. | — |
+| 26 | Split implemented with `A[l][i]` (cheapest way to stand at satellite `l` after `i` customers) computed once. This gives O(n·p² + n·b·p) instead of the paper's O(n·b·p²), with the same optimum. | Accepted. | Brute force (every cut × every satellite assignment) on 150 tiny instances: equal optima. |
+| 27 | After a first 30 s check (paper variant +0.12 % on seed 0, better than the paper), the team asked for a fairer comparison. Claude Code proposed two modes:<br>• **performance**: 30 s, the submitted configuration;<br>• **comparison**: 2500 VND calls via `--max-daughters`, the paper's budget, deterministic, 10 seeds.<br>It also proposed choosing the default by a **paired sign test** (as in the paper, §4.3) fixed before running. | Accepted by the team. | Re-runs of recorded comparison runs give identical costs. |
+| 28 | Results of the additions. With equal VND calls, our MS-ELS is behind the paper's (0.63 % vs 0.29 %); the likely cause is that our VND is weaker (3 neighbourhoods vs 5). The satellite kick and the pheromone are **not** significantly better (p = 0.146 and 0.180). Reported as a negative result with the kick counters: ~60 % null open kicks, many kicks undone by the VND, ceiling effect. | The default is the paper's MS-ELS (`--method meta --perturb paper`). The additions stay available as options and are documented. | `docs/experiment_log.md`, `results/session3_budget/`, `results/session3_meta/`. |
+| 29 | Problems found and fixed by Claude Code along the way:<br>• Session 2 configs relied on the default method, so `--method ls` was pinned;<br>• tests relied on the default, so they now pin `--method` and keep `make test` at ~15 s;<br>• overlapping average labels in a figure;<br>• two imprecise claims in its own draft of `session3_method.md` (a run count and a speed ratio), corrected before delivery. | Accepted. | `make test`, `make sanitize`. |
 
 ## Contribution of each student
 

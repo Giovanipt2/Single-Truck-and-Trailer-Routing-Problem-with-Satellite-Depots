@@ -21,6 +21,11 @@ time with a feasible solution, and ``--time-limit 0.5`` (no usable budget once
 the safety margin is removed) stops the local search with ``stop=deadline``
 and still writes a feasible solution.
 
+Metaheuristic (``--method meta``), kept fast with a daughter limit
+(``--max-daughters``) instead of the 30 s clock: feasible, internal cost equal
+to the scorer's, never worse than ``ls``, identical output for the same seed,
+``metadata.config`` present; and the same deadline checks as above.
+
 It also runs a small benchmark through the official harness and records it
 with ``scripts/record.py`` (smoke test of the results pipeline).
 
@@ -143,7 +148,7 @@ def solve_and_score(checker: Checker, solver: Path, instance_path: Path, solutio
         solution_path: Where the solution is written.
         label: Prefix of failure messages.
         cwd: Working directory of the solver process.
-        method: ``--method`` value, or None for the default (what the harness runs).
+        method: ``--method`` value, or None for the default (what the harness runs: meta).
 
     Returns:
         (scorer cost, scorer result, stderr), or None if the run failed.
@@ -171,7 +176,7 @@ def solve_and_score(checker: Checker, solver: Path, instance_path: Path, solutio
     checker.check(relative <= 1e-9, f"{label}: internal cost {internal!r} != scorer {official!r}")
     checker.check(summary.group(2) == "ok", f"{label}: status {summary.group(2)}")
     metadata = solution.get("metadata", {})
-    expected = method or "ls"
+    expected = method or "meta"
     checker.check(metadata.get("method") == expected, f"{label}: metadata.method")
     if expected == "ls":
         checker.check(metadata.get("ops") == ALL_OPS, f"{label}: metadata.ops")
@@ -208,7 +213,7 @@ def check_instance(checker: Checker, solver: Path, source: Path, work: Path,
     greedy = solve_and_score(checker, solver, instance_path, output_dir / "greedy solution.json",
                              f"{source.name} (greedy)", other_cwd, "greedy")
     ls = solve_and_score(checker, solver, instance_path, output_dir / "solution file.json",
-                         f"{source.name} (ls)", other_cwd, None)
+                         f"{source.name} (ls)", other_cwd, "ls")
     if greedy is None or ls is None:
         return None
     greedy_cost, _, _ = greedy
@@ -248,7 +253,8 @@ def check_unicode_name(checker: Checker, solver: Path, work: Path) -> None:
     data["name"] = 'toy Ω "quoted"'
     instance_path = work / "toy Ω.json"
     instance_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    process, _ = run_solver(solver, instance_path, work / "toy Ω solution.json", cwd=work)
+    process, _ = run_solver(solver, instance_path, work / "toy Ω solution.json", cwd=work,
+                            extra=["--method", "ls"])
     checker.check(process.returncode == 0, "unicode name: exit code")
     produced = json.loads((work / "toy Ω solution.json").read_text(encoding="utf-8"))
     checker.check(score_solution(load_instance(instance_path), produced)["feasible"],
@@ -256,13 +262,13 @@ def check_unicode_name(checker: Checker, solver: Path, work: Path) -> None:
 
 
 def check_determinism_and_overwrite(checker: Checker, solver: Path, work: Path) -> None:
-    """Seeds 0/1/2 give the same routes; an existing solution file is replaced."""
+    """Local search: seeds 0/1/2 give the same routes; an existing solution file is replaced."""
     instance = COURSE_TOOLS / "instances" / "public" / "STTRP-50-10-1-c.json"
     target = work / "same file.json"
     target.write_text("old content that must disappear", encoding="utf-8")
     routes = []
     for seed in (0, 1, 2):
-        process, _ = run_solver(solver, instance, target, cwd=work, seed=seed)
+        process, _ = run_solver(solver, instance, target, cwd=work, seed=seed, extra=["--method", "ls"])
         checker.check(process.returncode == 0, f"seed {seed}: exit code")
         produced = json.loads(target.read_text(encoding="utf-8"))  # fails if old content kept
         checker.check(produced["metadata"]["seed"] == seed, f"seed {seed}: metadata.seed")
@@ -271,11 +277,26 @@ def check_determinism_and_overwrite(checker: Checker, solver: Path, work: Path) 
     checker.check(not leftover_temporaries(work), "overwrite: temporary file left behind")
 
 
+def check_default_method(checker: Checker, solver: Path, work: Path) -> None:
+    """The default (no --method, as the harness runs it) is the paper MS-ELS, stopped by the clock."""
+    toy = COURSE_TOOLS / "examples" / "toy.json"
+    target = work / "default method.json"
+    process, seconds = run_solver(solver, toy, target, cwd=work, time_limit="1")
+    if not checker.check(process.returncode == 0, "default method: exit code"):
+        return
+    checker.check(seconds < 1.0, f"default method: took {seconds:.3f} s")
+    solution = json.loads(target.read_text(encoding="utf-8"))
+    metadata = solution.get("metadata", {})
+    checker.check(metadata.get("method") == "meta", "default method: metadata.method is not meta")
+    checker.check(metadata.get("config", "").startswith("perturb=paper,"), "default method: not the paper MS-ELS")
+    checker.check(score_solution(load_instance(toy), solution)["feasible"], "default method: infeasible")
+
+
 def check_deadline(checker: Checker, solver: Path, work: Path) -> None:
-    """Short time limits: exit 0, feasible, on time; no budget at all gives stop=deadline."""
+    """Default method under short time limits: exit 0, feasible, on time, stop=deadline."""
     source = COURSE_TOOLS / "instances" / "public" / "STTRP-200-10-1-c.json"
     instance = load_instance(source)
-    for limit, expected_stop in (("1", None), ("0.5", "deadline")):
+    for limit, expected_stop in (("1", "deadline"), ("0.5", "deadline")):
         target = work / f"deadline {limit}.json"
         process, seconds = run_solver(solver, source, target, cwd=work, time_limit=limit)
         label = f"--time-limit {limit}"
@@ -288,6 +309,56 @@ def check_deadline(checker: Checker, solver: Path, work: Path) -> None:
         if expected_stop:
             checker.check(stop is not None and stop.group(1) == expected_stop,
                           f"{label}: expected stop={expected_stop}")
+
+
+def check_meta(checker: Checker, solver: Path, work: Path) -> None:
+    """Metaheuristic: reproducible with --max-daughters, feasible, never worse than ls, on time."""
+    for name, perturb in (("STTRP-25-5-2-rd", "paper"), ("STTRP-100-20-1-rd", "paper"),
+                          ("STTRP-200-10-2-c", "paper"), ("STTRP-100-20-2-rd", "sat"),
+                          ("STTRP-200-10-1-c", "pheromone")):
+        source = COURSE_TOOLS / "instances" / "public" / f"{name}.json"
+        instance = load_instance(source)
+        process, _ = run_solver(solver, source, work / "ls.json", cwd=work, extra=["--method", "ls"])
+        ls_cost = score_solution(instance, json.loads((work / "ls.json").read_text(encoding="utf-8")))["cost"]
+        routes = []
+        for attempt in range(2):
+            target = work / f"meta {attempt}.json"
+            process, _ = run_solver(solver, source, target, cwd=work, seed=4,
+                                    extra=["--method", "meta", "--max-daughters", "60",
+                                           *(["--perturb", "sat", "--sampler", "pheromone"] if perturb == "pheromone"
+                                             else ["--perturb", perturb])])
+            label = f"{name} (meta, {perturb})"
+            if not checker.check(process.returncode == 0, f"{label}: exit code {process.returncode}"):
+                return
+            summary = final_line(process.stderr)
+            checker.check(summary is not None, f"{label}: stderr does not end with the summary line")
+            checker.check(len(process.stderr.encode("utf-8")) < STDERR_LIMIT, f"{label}: stderr too long")
+            solution = json.loads(target.read_text(encoding="utf-8"))
+            result = score_solution(instance, solution)
+            if not checker.check(result["feasible"], f"{label}: infeasible {result['errors']}"):
+                return
+            if summary is not None:
+                internal = float(summary.group(3))
+                checker.check(abs(internal - result["cost"]) <= 1e-9 * result["cost"], f"{label}: internal cost")
+            checker.check(result["cost"] <= ls_cost * (1 + 1e-12), f"{label}: worse than ls")
+            metadata = solution.get("metadata", {})
+            checker.check(metadata.get("method") == "meta" and "perturb=" in metadata.get("config", ""),
+                          f"{label}: metadata")
+            routes.append((solution["main_route"], solution["truck_routes"]))
+        checker.check(routes[0] == routes[1], f"{name}: meta not reproducible with --max-daughters")
+    source = COURSE_TOOLS / "instances" / "public" / "STTRP-200-10-1-c.json"
+    instance = load_instance(source)
+    for limit in ("1", "0.5"):
+        target = work / f"meta deadline {limit}.json"
+        process, seconds = run_solver(solver, source, target, cwd=work, time_limit=limit, extra=["--method", "meta"])
+        label = f"meta --time-limit {limit}"
+        if not checker.check(process.returncode == 0, f"{label}: exit code"):
+            continue
+        checker.check(seconds < float(limit), f"{label}: took {seconds:.3f} s")
+        checker.check(score_solution(instance, json.loads(target.read_text(encoding="utf-8")))["feasible"],
+                      f"{label}: infeasible")
+        stop = STOP_PATTERN.search(process.stderr)
+        checker.check(stop is not None and stop.group(1) == "deadline", f"{label}: expected stop=deadline")
 
 
 def check_failures(checker: Checker, solver: Path, work: Path) -> None:
@@ -310,6 +381,13 @@ def check_failures(checker: Checker, solver: Path, work: Path) -> None:
         process, _ = run_solver(solver, toy, work / "s4.json", cwd=work, extra=ops)
         checker.check(process.returncode == 2 and not (work / "s4.json").exists(),
                       f"{' '.join(ops)}: expected exit code 2 and no solution")
+    for meta in (["--method", "ls", "--perturb", "paper"], ["--method", "greedy", "--max-daughters", "5"],
+                 ["--method", "meta", "--perturb", "magic"], ["--method", "meta", "--max-daughters", "-1"],
+                 ["--method", "meta", "--sampler", "uniform"],
+                 ["--method", "meta", "--perturb", "sat", "--sampler", "magic"]):
+        process, _ = run_solver(solver, toy, work / "s5.json", cwd=work, extra=meta)
+        checker.check(process.returncode == 2 and not (work / "s5.json").exists(),
+                      f"{' '.join(meta)}: expected exit code 2 and no solution")
     process = subprocess.run([str(solver), "--instance", str(toy)], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     checker.check(process.returncode == 2, "missing --solution: expected exit code 2")
@@ -324,9 +402,9 @@ def check_record_pipeline(checker: Checker, solver: Path, work: Path) -> None:
         "instances": [str(COURSE_TOOLS / "examples" / "toy.json"),
                       str(COURSE_TOOLS / "instances" / "public" / "STTRP-25-5-1-rd.json")],
         "seeds": [0, 1], "time_limit": 30,
-        "solvers": [{"name": "Group 1 — greedy", "cwd": str(work), "include_in_ranking": True,
+        "solvers": [{"name": "Group 1 — local search", "cwd": str(work), "include_in_ranking": True,
                      "command": [str(solver), "--instance", "{instance}", "--solution", "{solution}",
-                                 "--seed", "{seed}", "--time-limit", "{time_limit}"]}],
+                                 "--seed", "{seed}", "--time-limit", "{time_limit}", "--method", "ls"]}],
     }), encoding="utf-8")
     run_dir = work / "harness output"
     run_benchmark(config, run_dir)
@@ -394,7 +472,9 @@ def main() -> int:
         check_toy_exact(checker, solver, work / "unrelated cwd")
         check_unicode_name(checker, solver, work)
         check_determinism_and_overwrite(checker, solver, work)
+        check_default_method(checker, solver, work)
         check_deadline(checker, solver, work)
+        check_meta(checker, solver, work)
         check_failures(checker, solver, work)
         check_record_pipeline(checker, solver, work)
 

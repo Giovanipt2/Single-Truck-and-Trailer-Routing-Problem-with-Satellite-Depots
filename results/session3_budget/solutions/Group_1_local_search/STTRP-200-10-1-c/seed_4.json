@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-200-10-1-c",
+  "main_route": [0, 6, 3, 1, 7, 8, 9, 10, 5, 4, 0],
+  "truck_routes": [
+    {"satellite": 1, "customers": [21, 23, 12, 20, 47, 14, 29, 25, 48]},
+    {"satellite": 1, "customers": [33, 19, 36, 40, 41, 50, 35, 44, 24, 32]},
+    {"satellite": 1, "customers": [46, 43, 45, 37, 28, 13, 30, 26, 34]},
+    {"satellite": 1, "customers": [15, 17, 49, 22, 16, 18, 39, 31, 42, 38, 27]},
+    {"satellite": 3, "customers": [54, 79, 82, 61, 66, 59, 71]},
+    {"satellite": 3, "customers": [62, 76, 55, 78, 57, 53, 67]},
+    {"satellite": 3, "customers": [68, 81, 56, 80, 85, 86, 73]},
+    {"satellite": 3, "customers": [84, 70, 69, 60, 74, 52, 63, 58]},
+    {"satellite": 4, "customers": [75, 115, 91, 105, 127, 117, 116, 92, 100, 101, 95, 123, 114]},
+    {"satellite": 4, "customers": [126, 93, 72, 122, 128, 124, 83, 77, 65, 89, 90, 88, 51, 110, 87, 119]},
+    {"satellite": 5, "customers": [109, 104, 94, 112, 106, 111, 96]},
+    {"satellite": 5, "customers": [97, 120, 108, 129, 107, 98, 121, 118, 99, 102, 130, 64]},
+    {"satellite": 6, "customers": [103, 113, 125]},
+    {"satellite": 7, "customers": [159, 144, 164, 165, 167, 140]},
+    {"satellite": 7, "customers": [136, 166, 156, 148, 133, 142, 155, 139]},
+    {"satellite": 7, "customers": [132, 135, 157, 149, 158, 160, 168, 146, 11, 137, 162]},
+    {"satellite": 8, "customers": [153, 161, 163, 134, 170, 138, 147, 141, 143, 131, 151]},
+    {"satellite": 8, "customers": [154, 169, 152, 145, 150]},
+    {"satellite": 9, "customers": [192, 210, 194, 185, 181, 193, 186]},
+    {"satellite": 9, "customers": [189, 187, 179, 209, 178, 206, 199, 195]},
+    {"satellite": 9, "customers": [205, 173, 184, 204, 191, 196, 171, 172, 203, 174]},
+    {"satellite": 10, "customers": [200, 177, 183, 182, 188, 190, 176]},
+    {"satellite": 10, "customers": [180, 198, 208, 201, 207, 202, 197, 175]}
+  ],
+  "metadata": {"method": "ls", "seed": 4, "ops": "main,2opt,relocate,resat"}
+}

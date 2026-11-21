@@ -72,6 +72,17 @@ public:
     /** @brief Number of distinct sets computed so far. */
     std::size_t size() const { return cache_.size(); }
 
+    /** @brief True if tours are improved by 2-opt / or-opt (the "main" option). */
+    bool improves() const { return improve_; }
+
+    /**
+     * @brief Forgets every stored tour (used by the metaheuristic to bound memory).
+     *
+     * Results never change: the cache only memoises a deterministic function,
+     * so a cleared entry is simply recomputed identically when asked again.
+     */
+    void clear() { cache_.clear(); }
+
 private:
     const Instance& instance_;
     bool improve_;

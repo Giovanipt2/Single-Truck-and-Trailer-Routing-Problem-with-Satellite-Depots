@@ -9,7 +9,7 @@ Group 1 — Metaheuristics course project, IMT Mines Alès (2026)
 ![C++17](https://img.shields.io/badge/solver-C%2B%2B17-00599C)
 ![no dependencies](https://img.shields.io/badge/solver%20dependencies-none-2ea44f)
 ![Python 3.10+](https://img.shields.io/badge/tools-Python%203.10%2B-3776AB)
-![status](https://img.shields.io/badge/status-session%202%20of%203-orange)
+![status](https://img.shields.io/badge/status-3%20of%203%20sessions-2ea44f)
 
 </div>
 
@@ -47,8 +47,12 @@ each stage stays available so that its contribution can be measured:
 | Stage | Method (`--method`) | Status | Average gap to best known |
 |---|---|---|---|
 | Session 1 — greedy constructor | `greedy` | ✅ done | +37.0 % |
-| Session 2 — greedy + local search | `ls` (**default**, submitted) | ✅ done | +7.5 % |
-| Session 3 — metaheuristic | to be decided | ⏳ planned | – |
+| Session 2 — greedy + local search | `ls` | ✅ done | +7.5 % |
+| Session 3 — metaheuristic (MS-ELS of the paper, 30 s) | `meta` (**default**, submitted) | ✅ done | +0.14 % |
+
+The submitted method runs the greedy, the local search, and then the multi-start
+evolutionary local search of Villegas et al. (2010) for the whole 30 s budget. It reaches
+the best-known solution on 6 of the 10 public instances in every run.
 
 The **solver** is a single C++17 executable with no external dependency. It follows the
 course's solver interface and writes solutions in the official JSON format. All
@@ -160,7 +164,7 @@ is used only for reporting.
 | **30 s wall-clock per run, including start-up**; one CPU; no threads, network or prompt | `Deadline` = limit − safety margin, measured from the first line of `main`; single-threaded |
 | A timeout, crash, nonzero exit, malformed or infeasible output **scores 0** | independent `validate()` before writing, safe fallback solution, atomic file write, exit code 0 |
 | The solution JSON accepts **only** the schema fields (no `cost` field) | exact schema output; cost and time go to stderr |
-| Seeds **0, 1, 2**; results must be reproducible | our own portable RNG (SplitMix64); the greedy and the local search are deterministic |
+| Seeds **0, 1, 2**; results must be reproducible | our own portable RNG (SplitMix64); greedy and local search are deterministic; the metaheuristic derives its random streams from the seed (and is exactly reproducible with `--max-daughters`, since a time stop depends on the machine's speed) |
 | Ranking per run: `min(1, best cost among groups / our cost)` | every run counts: robustness first, then quality |
 | Keep the greedy, local search and final method **available and comparable** | `--method` switch; one recorded experiment per stage; same protocol |
 | The solver must be **general** (hidden instances) | instances are read as data; no hard-coded routes or tables |
@@ -323,9 +327,55 @@ These are the targets of Session 3. Details, formulas and the questions we expec
 
 ### 4.3 Metaheuristic (Session 3)
 
-*Planned.* A metaheuristic that escapes local optima. Candidates inspired by the paper are
-multi-start evolutionary local search and GRASP/VND. It will reuse the constructor and the
-local-search operators within the 30 s budget.
+**Intuition.** The local search stops at the first local optimum. The metaheuristic keeps
+going until the time budget runs out:
+1. take the current solution (the **mother**);
+2. build 5 **daughters** from it with a small random perturbation;
+3. improve each daughter with the local search;
+4. keep the best daughter if it beats the mother;
+5. after 10 generations, **restart** from a strong perturbation of the best solution
+   found so far.
+
+This is the **multi-start evolutionary local search (MS-ELS)** of Villegas et al. (2010,
+§3.2), with our Session 2 local search inside.
+
+**Perturbation through a giant tour.** The perturbation never edits the routes directly:
+
+```
+mother --Concat--> giant tour --Mutate(b)--> giant tour' --Split--> daughter --VND--> improved daughter
+```
+
+- **Concat** chains all customers in visiting order (satellites in main-tour order, then
+  their trips).
+- **Mutate** exchanges `b` random pairs of customers, with `b` from 1 to 4. It grows
+  when a generation fails and resets when the mother improves.
+- **Split** is a dynamic programme that cuts the order into trips of consecutive
+  customers and picks each trip's satellite optimally, respecting the capacity. A
+  one-customer trip always fits, so every daughter is feasible by construction.
+- **Restarts** exchange `bpert = 10` pairs of the best solution's giant tour.
+
+All parameters (`nc = 5`, `ni = 10`, `bmax = 4`, `bpert = 10`) are the paper's.
+
+**Guarantees.**
+- **Never worse than `ls`:** the first mother is the `ls` solution, and the returned
+  solution is the best mother seen; every mother passes `validate()`.
+- **On time:** the search stops at 28.5 s, leaving the 1.5 s margin for validation and
+  writing.
+
+**Our two additions, both measured, neither adopted:**
+- **`--perturb sat`, the satellite kick.** One daughter per generation closes a
+  satellite, or opens one by moving a block of 5–10 % of the customers to it. It
+  targets what the local search cannot do: gather customers from several trips at a
+  new satellite.
+- **`--sampler pheromone`.** An ACO-style pheromone memory, kept across restarts,
+  chooses which satellite to kick. It is not a full ACO.
+- **Outcome:** neither beat the paper's method with statistical significance (sign
+  test, p = 0.146 and 0.180). The default is therefore the paper's MS-ELS. The kick works locally
+  (its daughters are accepted more often), but about 60 % of open kicks are rejected
+  by Split and many kicks are undone by the local search.
+
+Details, the differences from the paper and the questions we expect:
+[docs/session3_method.md](docs/session3_method.md).
 
 ## 5. Repository structure
 
@@ -339,15 +389,17 @@ local-search operators within the 30 s budget.
 │
 ├── solver/                      C++17 solver (no dependencies)
 │   ├── src/                     main · cli · json · instance · solution · solution_io · greedy ·
-│   │                            main_tour · local_search · timer · rng · platform (+ metaheuristic in Session 3)
-│   └── tests/                   unit_tests.cpp · local_search_tests.cpp · test_support.hpp
+│   │                            main_tour · local_search · giant_tour · split · perturbation ·
+│   │                            satellite_sampler · meta · timer · rng · platform
+│   └── tests/                   unit_tests.cpp · local_search_tests.cpp · meta_tests.cpp · test_support.hpp
 │                                + cases/*.json (edge-case instances)
 │
 ├── configs/                     harness configurations, one per experiment
 │   ├── session1_greedy.json     greedy (+ Reference nearest)
 │   ├── session2_ls.json         greedy vs greedy + local search (+ Reference nearest)
-│   └── session2_ls_ablation.json  one configuration per local search component
-│                                (+ session3_metaheuristic, final_comparison)
+│   ├── session2_ls_ablation.json  one configuration per local search component
+│   ├── session3_meta.json       performance mode: greedy, ls, 3 metaheuristic variants, 30 s
+│   └── session3_budget.json     comparison mode: the same with 2500 VND calls, 10 seeds
 │
 ├── scripts/                     Python standard library only
 │   ├── sttrpsd_tools.py         runs the professor's `python -m sttrpsd …` from our repository
@@ -355,15 +407,18 @@ local-search operators within the 30 s budget.
 │   ├── bench.py                 runs one experiment in a fresh output/ directory
 │   └── record.py                stores a run as results/<experiment>/
 │
-├── analysis/                    report figures (matplotlib / seaborn, in .venv)
+├── analysis/                    report figures and tables (matplotlib / seaborn / pandas, in .venv)
 │   ├── data.py · style.py · plots.py
-│   └── make_figures.py
+│   ├── make_figures.py
+│   └── compare.py               paper-style table, paired sign test, gap over time
 │
 ├── results/                     versioned experiment records
-│   ├── reference/               BKS and CFRS values from the paper
+│   ├── reference/               BKS, CFRS and MS-ELS values from the paper
 │   ├── session1_greedy/
 │   ├── session2_ls/
-│   └── session2_ls_ablation/    (+ session3_metaheuristic, final_comparison)
+│   ├── session2_ls_ablation/
+│   ├── session3_meta/
+│   └── session3_budget/
 │
 ├── docs/                        method notes, experiment log, AI-usage log, README figures
 ├── report/                      LaTeX report
@@ -416,12 +471,16 @@ which gives a standalone `.exe` that also accepts non-ASCII paths.
 mkdir -p output
 ./bin/sttrpsd_solver --instance third_party/imtma-2ia-combinopt2026/examples/toy.json \
                      --solution output/toy_solution.json --seed 0 --time-limit 30
-# stderr (last line): method=ls status=ok cost=41.549823185463147 time=0.000690s seed=0 greedy_cost=41.549823185463147
-#                     iterations=1 moves=2opt:0,relocate:0,resat:0 stop=local_optimum ops=main,2opt,relocate,resat
+# runs 28.5 s (the default metaheuristic uses the whole budget); stderr, last line:
+# method=meta status=ok cost=41.549823185463147 time=28.500485s seed=0 greedy_cost=… ls_cost=… restarts=526848
+#   generations=5268481 daughters=26342403 paper=26342403 … overshoot_ms=0.0 stop=deadline
+#   config=perturb=paper,nc=5,ni=10,bmax=4,bpert=10
+./bin/sttrpsd_solver --instance … --solution … --method ls        # Session 2 only: a few milliseconds
 ```
 
-The local search also prints one `trace t=<s> cost=<c>` line per improvement (at most
-1000), which `scripts/record.py` collects for the convergence figures.
+The local search and the metaheuristic also print one `trace t=<s> cost=<c>` line per
+improvement of the best solution (at most 1000), which `scripts/record.py` collects for
+the convergence figures.
 
 | Argument | Meaning |
 |---|---|
@@ -429,8 +488,11 @@ The local search also prints one `trace t=<s> cost=<c>` line per improvement (at
 | `--solution PATH` | output solution JSON (its directory must exist), required |
 | `--seed N` | nonnegative integer, default 0 |
 | `--time-limit S` | wall-clock budget in seconds, default 30 |
-| `--method NAME` | `ls` (default: greedy + local search, the submitted method) or `greedy` (Session 1, unchanged) |
-| `--ops LIST` | `ls` only, for the ablation study: comma-separated subset of `main,2opt,relocate,resat` (default: all). Without `main`, the main tour is plain nearest neighbour |
+| `--method NAME` | `meta` (default: greedy + local search + MS-ELS for the whole budget, the submitted method), `ls` (Session 2) or `greedy` (Session 1) |
+| `--ops LIST` | `ls` only, for the Session 2 ablation: comma-separated subset of `main,2opt,relocate,resat` (default: all). Without `main`, the main tour is plain nearest neighbour |
+| `--perturb paper\|sat` | `meta` only: the paper's perturbation (default), or the paper's plus one satellite kick per generation |
+| `--sampler uniform\|pheromone` | `meta --perturb sat` only: how the kicked satellite is chosen (default: uniform) |
+| `--max-daughters N` | `meta` only, comparison mode: stop after `N` daughters instead of the clock; the output is then identical for a given seed on any machine (`N = 2500` is the paper's budget) |
 
 Exit codes: `0` success · `1` invalid or unreadable instance · `2` bad arguments ·
 `3` no valid solution · `4` the output cannot be written.
@@ -446,21 +508,27 @@ python3 scripts/sttrpsd_tools.py score --instance third_party/imtma-2ia-combinop
 ### 6.5 Tests
 
 ```bash
-make test       # ~26 000 C++ unit checks + ~480 integration checks with the official scorer
+make test       # ~32 000 C++ unit checks + ~570 integration checks with the official scorer (~15 s)
 make sanitize   # the same suite under AddressSanitizer + UBSan (macOS/Linux)
 ```
 
-The unit tests include the local search checks:
+The unit tests include the local search and metaheuristic checks:
 
 - incremental deltas against full recomputation, on random instances;
 - the edge cases of every move;
 - brute-force confirmation of local optima;
-- the main tour against exhaustive enumeration.
+- the main tour against exhaustive enumeration;
+- Split against brute force (every cut × every satellite assignment) on tiny instances;
+- the metaheuristic: feasible, never worse than `ls`, reproducible with
+  `--max-daughters`, `m = 0` identical to the paper's variant;
+- the satellite kicks and the pheromone bounds, persistence and probabilities.
 
 The integration checks cover:
 
 - the toy acceptance test of the greedy (exact solution and cost);
 - feasibility of all public instances and edge cases, for `greedy` and `ls`;
+- the default method is the paper's MS-ELS; the metaheuristic variants are feasible,
+  never worse than `ls` and reproducible with `--max-daughters`;
 - solver cost equal to scorer cost (≤ 1e-9 relative);
 - local search never worse than the greedy, and the greedy equal to the recorded
   Session 1 costs;
@@ -468,14 +536,16 @@ The integration checks cover:
 - stderr size;
 - paths with spaces and non-ASCII characters, and an unrelated working directory;
 - atomic overwrite of an existing solution;
-- error codes (including invalid `--ops`);
+- error codes (including invalid `--ops`, `--perturb`, `--sampler`, `--max-daughters`);
 - a recorded mini-benchmark.
 
 ## 7. Running experiments
 
 An **experiment** is one harness configuration `configs/<experiment>.json`: 10 public
-instances × seeds 0, 1, 2 × 30 s. It runs one or more solvers. The professor's
-nearest-neighbour constructor is included as an unranked reference.
+instances × seeds 0, 1, 2 × 30 s (the professor's protocol), except the comparison mode
+below. It runs one or more solvers. The professor's nearest-neighbour constructor is
+included as an unranked reference. Benchmarks run **in series** on an otherwise idle
+machine, because the metaheuristic uses the whole time budget.
 
 ```bash
 make bench EXPERIMENT=session2_ls                  # run only (output/session2_ls_<timestamp>/)
@@ -484,6 +554,10 @@ make bench EXPERIMENT=session2_ls RECORD=1 FORCE=1 # replace an existing record
 make record EXPERIMENT=session2_ls RUN=output/session2_ls_<timestamp>   # store an earlier run
 make figures EXPERIMENT=session2_ls                # figures → results/session2_ls/figures/
 make bench EXPERIMENT=session2_ls_ablation RECORD=1 && make figures EXPERIMENT=session2_ls_ablation
+make bench EXPERIMENT=session3_budget RECORD=1     # comparison mode, ~2 min
+make bench EXPERIMENT=session3_meta RECORD=1       # performance mode, ~46 min
+uv run python -m analysis.compare --experiment results/session3_budget \
+    --solver "Group 1 — metaheuristic (paper MS-ELS)" --versus "Group 1 — metaheuristic + sat (uniform)"
 ```
 
 | Experiment | Solvers | Purpose |
@@ -491,9 +565,11 @@ make bench EXPERIMENT=session2_ls_ablation RECORD=1 && make figures EXPERIMENT=s
 | `session1_greedy` | greedy (`--method greedy`), Reference nearest | Session 1 baseline |
 | `session2_ls` | greedy, greedy + local search (default method), Reference nearest | the comparison required by the statement, in one harness run |
 | `session2_ls_ablation` | A0 greedy, A1 `--ops main`, A2 `main,2opt`, A3 `main,2opt,relocate`, A4 all | contribution of each component |
+| `session3_meta` | greedy, ls, meta paper (the default), meta + sat (uniform), meta + sat (pheromone), Reference nearest | **performance mode**: what we submit, 30 s, seeds 0–2 |
+| `session3_budget` | the same solvers with `--max-daughters 2500` | **comparison mode**: the paper's budget of 2500 VND calls, seeds 0–9 (the paper's 10 runs); deterministic; used to choose the default |
 
-To reproduce Session 1 exactly, use the tag `session1-greedy`, or run
-`make bench EXPERIMENT=session1_greedy` (its config pins `--method greedy`).
+To reproduce Session 1 or 2 exactly, use the tags `session1-greedy` and `session2-ls`,
+or run their experiments: the configs pin `--method greedy` / `--method ls`.
 
 The equivalent direct commands are `python3 scripts/bench.py --experiment … [--record]`
 and `python3 scripts/record.py --run … --experiment …`. On Windows, `bench.py` derives a
@@ -524,6 +600,7 @@ copy of the configuration that points to the `.exe`.
 uv sync                                      # creates .venv/ with the pinned versions (uv.lock)
 make figures EXPERIMENT=session2_ls          # = uv run python -m analysis.make_figures --experiment results/session2_ls
 make figures EXPERIMENT=session2_ls_ablation # adds --ablation (an EXPERIMENT name containing "ablation")
+make figures EXPERIMENT=session3_meta        # Session 3, performance mode (also session3_budget)
 # compare several experiments in one set of figures:
 uv run python -m analysis.make_figures --experiment results/session1_greedy \
        --experiment results/session2_ls --out results/final_comparison/figures
@@ -540,7 +617,7 @@ Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 | `runtime` | wall-clock time per run (log scale) against the 30 s limit |
 | `cost_decomposition` | main tour vs truck trips |
 | `satellites_opened` | satellites opened (vs available) and number of trips |
-| `convergence_<instance>` | best cost over time (local search and metaheuristic) |
+| `convergence_<instance>` | best cost over time, one line per seed (local search and metaheuristic) |
 | `routes_<instance>` | route maps of every solver on the same instance |
 | `ablation` | (`--ablation`) mean gap per cumulative configuration, one grey line per instance, paper CFRS for reference |
 
@@ -619,9 +696,50 @@ Full tables, ablation, hypothesis check and caveats:
   <img src="results/session2_ls/figures/routes_STTRP-50-10-1-c.png" width="760" alt="Route maps: greedy, local search, reference">
 </p>
 
-### Session 3 — metaheuristic and final comparison
+### Session 3 — metaheuristic (MS-ELS)
 
-*To be added.*
+**Performance mode** (what we submit: 30 s, seeds 0, 1, 2; 180/180 feasible;
+`results/session3_meta/`):
+
+| Instance | BKS | Greedy | LS | **Meta (paper MS-ELS)**: mean (best) | Gap | + sat (uniform) | + sat (pheromone) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 25-5-1-rd | 584.03 | 738.72 | 584.03 | 584.03 (584.03) | 0.00 % | 0.00 % | 0.00 % |
+| 25-5-2-rd | 508.48 | 719.38 | 584.03 | 508.48 (508.48) | 0.00 % | 0.00 % | 0.00 % |
+| 25-10-1-rd | 573.96 | 872.96 | 580.72 | 573.96 (573.96) | 0.00 % | 0.00 % | 0.00 % |
+| 50-5-2-c | 516.98 | 621.90 | 560.17 | 516.98 (516.98) | 0.00 % | 0.00 % | 0.00 % |
+| 50-10-1-c | 387.83 | 490.18 | 396.63 | 387.83 (387.83) | 0.00 % | 0.00 % | 0.00 % |
+| 50-10-2-c | 367.01 | 484.18 | 405.61 | 367.01 (367.01) | 0.00 % | 0.00 % | 0.00 % |
+| 100-20-1-rd | 1143.10 | 1611.68 | 1263.75 | 1144.91 (1144.91) | +0.16 % | +0.05 % | +0.16 % |
+| 100-20-2-rd | 1060.75 | 1527.57 | 1196.98 | 1063.72 (1060.75) | +0.28 % | +0.56 % | +0.60 % |
+| 200-10-1-c | 822.52 | 1188.93 | 870.41 | 825.09 (824.76) | +0.31 % | +0.30 % | +0.27 % |
+| 200-10-2-c | 714.33 | 1011.86 | 776.60 | 718.71 (718.15) | +0.61 % | +0.66 % | +0.68 % |
+| **Average gap** | | **+37.0 %** | **+7.5 %** | | **+0.14 %** | +0.16 % | +0.17 % |
+
+- **Time.** Every metaheuristic run ends at about 28.5 s (worst harness time
+  28.565 s, worst overshoot of the search 4.6 ms) and is never worse than `ls`.
+- **Quality early in the run.** The mean gap of the best solution found so far is
+  1.4 % after 0.1 s, 0.6 % after 1 s and 0.36 % after 5 s.
+
+**Comparison mode** (2500 VND calls, the paper's budget; seeds 0–9;
+`results/session3_budget/`):
+- **Against the paper.** Our MS-ELS averages **+0.63 %** (best of 10 runs: +0.20 %),
+  against **+0.29 %** (+0.07 %) for the paper's MS-ELS (its Table 6). The paper's VND
+  is richer (5 neighbourhoods), so each of its calls achieves more; each of ours is
+  far cheaper (0.01–0.9 ms).
+- **Our additions are not significantly better** (sign test over 100 paired runs):
+
+  | Variant | Mean gap | W / T / L vs paper | p |
+  |---|---:|---|---:|
+  | + satellite kick (uniform) | +0.57 % | 26 / 56 / 18 | 0.146 |
+  | + satellite kick (pheromone) | +0.57 % | 25 / 57 / 18 | 0.180 |
+
+By the decision rule fixed before the runs (adopt a more complex variant only if
+p < 0.05), the submitted default is the paper's MS-ELS. Full tables, kick statistics
+and discussion: [docs/experiment_log.md](docs/experiment_log.md).
+
+<p align="center">
+  <img src="results/session3_meta/figures/convergence_STTRP-100-20-1-rd.png" width="720" alt="Convergence of the metaheuristic variants">
+</p>
 
 ## 9. How the code works
 
@@ -636,19 +754,24 @@ Full tables, ablation, hypothesis check and caveats:
    the N×N distance matrix and sorts the satellites by distance for each customer.
 4. **`solve()`** dispatches on `--method`.
    - `greedy` runs `build_greedy` (cluster → trips → main tour).
-   - `ls` (the default) then runs `local_search`: the main tour is replaced by
-     `main_tour(S)`, and the VND applies the best 2-opt / relocate / satellite-change
-     move until none improves or the deadline expires.
+   - `ls` then runs `local_search`: the main tour is replaced by `main_tour(S)`, and
+     the VND applies the best 2-opt / relocate / satellite-change move until none
+     improves or the deadline expires.
+   - `meta` (the default) runs `run_meta`: the local search first, then the MS-ELS
+     (Concat → Mutate → Split → VND, with restarts) until the deadline. It returns the
+     best validated solution, never worse than `ls`.
    - For `ls`, the result is re-validated and its tracked cost compared with
-     `evaluate()`. If either check fails, the greedy solution is used instead.
+     `evaluate()`; if either check fails, the greedy solution is used instead. For
+     `meta`, an invalid result would be replaced by the `ls` solution.
 5. **`validate()`** applies the scorer's rules. If it fails, the solver uses
    `build_trivial()`, which is validated as well.
 6. **`evaluate()`** recomputes the full cost. This is the source of truth.
 7. **`solution_to_json`** writes the official format with the original ids, and
    **`write_file_atomically`** saves it (temporary file + rename).
-8. Trace lines (`trace t=… cost=…`, local search only) and one final summary line go to
-   stderr (`method=… status=… cost=… time=… seed=…`, plus the move counts and the stop
-   reason for `ls`). The process then exits with code 0.
+8. Trace lines (`trace t=… cost=…`, local search and metaheuristic) and one final
+   summary line go to stderr (`method=… status=… cost=… time=… seed=…`, plus the move
+   counts for `ls`, or the restarts, daughters, kick counters, `overshoot_ms` and
+   configuration for `meta`). The process then exits with code 0.
 9. The **harness** re-scores the file with the official checker and aggregates the
    results. `scripts/record.py` then stores everything in `results/<experiment>/`.
 
@@ -663,6 +786,11 @@ Full tables, ablation, hypothesis check and caveats:
 | `greedy.*` | Session 1 constructor and the trivial fallback |
 | `main_tour.*` | main tour as a function of the open satellites (nearest neighbour + 2-opt/or-opt) and its cache |
 | `local_search.*` | Session 2: the three neighbourhoods (delta, best move, apply) and the VND loop |
+| `giant_tour.*` | Session 3: Concat (solution → customer order) and Mutate (exchange pairs) |
+| `split.*` | Session 3: optimal cut of a customer order into trips and satellites (dynamic programme) |
+| `perturbation.*` | Session 3: how a daughter is built (paper: Mutate + Split; satellite kick) |
+| `satellite_sampler.*` | Session 3: which satellite the kick chooses (uniform or pheromone) |
+| `meta.*` | Session 3: the MS-ELS loop, its parameters and counters |
 | `timer.hpp` / `rng.hpp` | `Stopwatch` + `Deadline`; portable SplitMix64 generator |
 | `platform.*` | OS-specific code: atomic replace, UTF-8 paths on Windows |
 

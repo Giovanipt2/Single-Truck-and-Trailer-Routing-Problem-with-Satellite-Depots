@@ -16,6 +16,7 @@ bin/
 
 # Benchmark and scratch outputs: every benchmark goes into a fresh directory
 output/
+project definition/
 
 # macOS / editors
 .DS_Store

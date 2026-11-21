@@ -4,10 +4,11 @@
 #   make              build the solver: bin/sttrpsd_solver (bin/sttrpsd_solver.exe on Windows)
 #   make test         C++ unit tests + integration checks against the official scorer
 #   make sanitize     same tests with AddressSanitizer + UBSan (macOS/Linux only)
-#   make bench        benchmark EXPERIMENT (default session2_ls; also session1_greedy,
-#                     session2_ls_ablation) with the official harness, in a fresh output/
-#                     directory; add RECORD=1 to store it in results/EXPERIMENT/
-#   make record       store an existing run:  make record EXPERIMENT=session2_ls RUN=output/<run>
+#   make bench        benchmark EXPERIMENT (default session3_meta, ~46 min; also session3_budget,
+#                     session1_greedy, session2_ls, session2_ls_ablation) with the official
+#                     harness, in series, in a fresh output/ directory; add RECORD=1 to store
+#                     it in results/EXPERIMENT/
+#   make record       store an existing run:  make record EXPERIMENT=session3_meta RUN=output/<run>
 #   make figures      figures of results/EXPERIMENT/ (needs the analysis venv: `uv sync`);
 #                     an EXPERIMENT whose name contains "ablation" also gets the ablation figure
 #   make clean        remove bin/ and build/
@@ -50,7 +51,7 @@ UNIT_TESTS  := build/unit_tests$(EXE)
 ASAN_SOLVER := build/asan/sttrpsd_solver
 ASAN_TESTS  := build/asan/unit_tests
 
-EXPERIMENT  ?= session2_ls
+EXPERIMENT  ?= session3_meta
 RUN         ?=
 UV          ?= uv
 

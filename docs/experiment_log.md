@@ -215,3 +215,206 @@ would recover most of this gap.
 - **Time budget.** The search ends at a local optimum in at most 13 ms. More than
   99.9 % of the 30 s budget is still unused, which is what Session 3 will spend on
   escaping local optima.
+
+## Session 3 — metaheuristic: MS-ELS, satellite kick, pheromone (2026-11-19)
+
+### Environment and code state
+
+The machine, OS, compiler, flags, Python and course tools are the same as in Session 1.
+
+- **Code state.** The runs were made on top of commit `5bc0735` (tag `session2-ls`)
+  with the Session 3 code **not yet committed**, so `environment.json` records
+  `5bc0735`.
+- **Method.** `--method meta` is the MS-ELS of Villegas et al. (2010, §3.2,
+  Algorithm 5), with our Session 2 VND as local search: Concat → Mutate → Split →
+  VND, with multi-start.
+- **Paper parameters.** `nc = 5`, `ni = 10`, `bmax = 4`, `bpert = 10`. As in
+  Algorithm 5, `b` is reset only when the mother improves.
+- **Differences from the paper:**
+  - the first mother is our `ls` optimum, so the result is never worse than `ls`;
+  - our VND has 3 neighbourhoods, the paper's has 5;
+  - the main tour comes from the main-tour cache, not from `EliminateWeakSplitting`.
+- **Our two additions**, each switched on by an option:
+  - `--perturb sat`: one of the 5 daughters of each generation is a satellite kick,
+    which closes a satellite, or opens one with a pull block of 5–10 % of the
+    customers;
+  - `--sampler pheromone`: an ACO-style pheromone memory chooses the kicked
+    satellite, instead of a uniform choice.
+- **Fixed a priori, not tuned:** `m = 1`, `f ∈ [0.05, 0.10]`, `α = β = 1`, `ρ = 0.1`,
+  `τ ∈ [0.05, 1]`.
+
+### Two experimental modes
+
+| Mode | Experiment | Stop | Seeds | Purpose |
+|---|---|---|---|---|
+| **Comparison** | `results/session3_budget/` (`configs/session3_budget.json`) | 2500 daughters = 2500 VND calls (`--max-daughters 2500`), the paper's effort (`nr·ni·nc = 50·10·5`); 30 s only as a safety cap | 0–9 (the paper reports 10 runs) | compare with the paper and choose the variant; deterministic per seed on any machine |
+| **Performance** | `results/session3_meta/` (`configs/session3_meta.json`) | the whole 30 s budget (the search stops at 28.5 s) | 0, 1, 2 (the professor's protocol) | what we submit; confirms the choice |
+
+**Decision rule, fixed before the runs.** We use the paired sign test, as the paper
+does in §4.3. Each (instance, seed) pair is one duel, and ties within 1e-6 relative
+are discarded. A more complex variant replaces the simpler one only if it wins with
+a one-sided p < 0.05; the order is paper → + sat → + pheromone. The performance mode
+then only checks that there is no clear contradiction.
+
+### Commands
+
+```bash
+make && make test PYTHON=python3.14 && make sanitize PYTHON=python3.14   # 32102 unit + 565 integration checks, all pass
+make bench EXPERIMENT=session3_budget RECORD=1 FORCE=1 PYTHON=python3.14   # comparison mode (~2 min, in series)
+make bench EXPERIMENT=session3_meta RECORD=1 PYTHON=python3.14             # performance mode (~46 min, in series, idle machine)
+uv run python -m analysis.compare --experiment results/session3_budget \
+    --solver "Group 1 — metaheuristic (paper MS-ELS)" \
+    --versus "Group 1 — metaheuristic + sat (uniform)" --versus "Group 1 — metaheuristic + sat (pheromone)"
+```
+
+- **History of the comparison record.** `session3_budget` was first recorded at
+  milestone M4 with greedy, ls and the paper variant only. It was re-recorded with
+  `--force` once the two other variants existed. The 400 runs of the first record
+  are reproduced **exactly**, and the two new variants exactly match the unrecorded
+  development runs `output/m5_sat_20261119-150926` and
+  `output/m6_pher_20261119-151310`.
+- **Unrecorded runs.** An earlier 30 s check of the paper variant on seed 0
+  (`output/m4_check_20261119-105113`) is superseded by `session3_meta`.
+
+### Checks
+
+- **Feasibility.** 600/600 runs in comparison mode and 180/180 in performance mode,
+  according to the official scorer. No candidate mother was ever rejected by
+  `validate()`.
+- **Never worse than `ls`.** True in every metaheuristic run, as guaranteed by
+  construction.
+- **Comparison mode.** Every metaheuristic run stops exactly at 2500 daughters, with
+  49 restarts, like the paper's `nr = 50`; runs take 0.04–2.3 s. Re-running recorded
+  runs gives identical costs.
+- **Time limit in performance mode.** The worst harness wall-clock time is
+  **28.565 s** (criterion < 29.0 s) and the worst `overshoot_ms` is **4.6 ms**
+  (criterion < 200 ms). Each run makes 32 000–2 150 000 VND calls (0.013–0.88 ms
+  each) and 645–42 983 restarts.
+
+### Comparison mode: 2500 VND calls, seeds 0–9 (paper-style table)
+
+| Instance | BKS | Ours (paper variant): best / worst / avg | Paper MS-ELS (Table 6): best / worst / avg | Ours avg gap | Paper avg gap | + sat (uniform) avg gap | + sat (pheromone) avg gap |
+|---|---:|---|---|---:|---:|---:|---:|
+| 25-5-1-rd | 584.03 | 584.03 / 584.03 / 584.03 | 584.03 / 584.03 / 584.03 | 0.00% | 0.00% | 0.00% | 0.00% |
+| 25-5-2-rd | 508.48 | 508.48 / 508.48 / 508.48 | 508.48 / 508.48 / 508.48 | 0.00% | 0.00% | 0.00% | 0.00% |
+| 25-10-1-rd | 573.96 | 573.96 / 573.96 / 573.96 | 573.96 / 573.96 / 573.96 | 0.00% | 0.00% | 0.00% | 0.00% |
+| 50-5-2-c | 516.98 | 516.98 / 516.98 / 516.98 | 516.98 / 516.98 / 516.98 | 0.00% | 0.00% | 0.00% | 0.00% |
+| 50-10-1-c | 387.83 | 387.83 / 389.76 / 388.50 | 387.83 / 387.83 / 387.83 | +0.17% | 0.00% | +0.03% | +0.08% |
+| 50-10-2-c | 367.01 | 367.01 / 367.01 / 367.01 | 367.01 / 367.01 / 367.01 | 0.00% | 0.00% | 0.00% | 0.00% |
+| 100-20-1-rd | 1143.10 | 1146.58 / 1161.48 / 1154.03 | 1143.10 / 1151.29 / 1147.11 | +0.96% | +0.35% | +0.65% | +0.72% |
+| 100-20-2-rd | 1060.75 | 1063.75 / 1088.37 / 1075.33 | 1060.75 / 1066.54 / 1064.04 | +1.37% | +0.31% | +1.22% | +1.46% |
+| 200-10-1-c | 822.52 | 827.62 / 841.68 / 836.47 | 827.10 / 836.39 / 830.99 | +1.70% | +1.03% | +1.82% | +1.44% |
+| 200-10-2-c | 714.33 | 719.90 / 737.07 / 729.40 | 715.37 / 729.98 / 723.17 | +2.11% | +1.24% | +2.02% | +2.04% |
+| **Mean gap (best / worst / avg)** | | **0.20 / 1.02 / 0.63 %** | **0.07 / 0.51 / 0.29 %** | | | 0.28 / 0.96 / **0.57 %** | 0.26 / 1.03 / **0.57 %** |
+
+The paper's values are read from its Table 6
+(`results/reference/ms_els_villegas2010.csv`). The best of 10 seeds reaches the BKS on
+6 instances for each of our three variants, against 8 for the paper's MS-ELS.
+Individual runs at the BKS: 56/100 (paper variant), 59/100 (+ sat, uniform) and
+58/100 (+ sat, pheromone). For reference, the greedy averages +37.0 % and `ls` +7.5 %.
+
+**Sign tests** (100 duels; wins / ties / losses of the challenger):
+
+| Challenger vs baseline | W / T / L | One-sided p | Mean paired diff (± SE) |
+|---|---|---:|---:|
+| + sat (uniform) vs paper | 26 / 56 / 18 | 0.146 | −0.055 % ± 0.057 |
+| + sat (pheromone) vs paper | 25 / 57 / 18 | 0.180 | −0.056 % ± 0.041 |
+| + sat (pheromone) vs + sat (uniform) | 23 / 58 / 19 | 0.322 | +0.001 % ± 0.059 |
+
+**Decision: the paper variant stays the choice.** Neither addition is significant
+(p ≥ 0.146).
+
+**Reading.** With the same number of VND calls, our MS-ELS (0.63 %) is behind the
+paper's (0.29 %). The gap is entirely on the instances with n ≥ 50 and p ≥ 10.
+- The likely cause is that the paper's VND is richer (5 neighbourhoods: swap,
+  2-opt\*, and closing/opening satellites as moves), so each of its calls achieves
+  more.
+- Each of our calls is much cheaper: about 0.01–0.9 ms, against roughly 0.13 s per
+  call implied by the paper's mean time (5.35 min for 2500 calls, Java, Pentium D).
+  The comparison is like-for-like in calls, not in the strength of the local search.
+
+### Performance mode: 30 s, seeds 0, 1, 2
+
+| Instance | BKS | Paper variant: mean (best) | + sat (uniform): mean (best) | + sat (pheromone): mean (best) | Gap paper | Gap uniform | Gap pheromone |
+|---|---:|---|---|---|---:|---:|---:|
+| 25-5-1-rd | 584.03 | 584.03 (584.03) | 584.03 (584.03) | 584.03 (584.03) | 0.00% | 0.00% | 0.00% |
+| 25-5-2-rd | 508.48 | 508.48 (508.48) | 508.48 (508.48) | 508.48 (508.48) | 0.00% | 0.00% | 0.00% |
+| 25-10-1-rd | 573.96 | 573.96 (573.96) | 573.96 (573.96) | 573.96 (573.96) | 0.00% | 0.00% | 0.00% |
+| 50-5-2-c | 516.98 | 516.98 (516.98) | 516.98 (516.98) | 516.98 (516.98) | 0.00% | 0.00% | 0.00% |
+| 50-10-1-c | 387.83 | 387.83 (387.83) | 387.83 (387.83) | 387.83 (387.83) | 0.00% | 0.00% | 0.00% |
+| 50-10-2-c | 367.01 | 367.01 (367.01) | 367.01 (367.01) | 367.01 (367.01) | 0.00% | 0.00% | 0.00% |
+| 100-20-1-rd | 1143.10 | 1144.91 (1144.91) | 1143.70 (1143.10) | 1144.91 (1144.91) | +0.16% | +0.05% | +0.16% |
+| 100-20-2-rd | 1060.75 | 1063.72 (1060.75) | 1066.68 (1060.75) | 1067.09 (1060.75) | +0.28% | +0.56% | +0.60% |
+| 200-10-1-c | 822.52 | 825.09 (824.76) | 824.95 (824.23) | 824.73 (823.14) | +0.31% | +0.30% | +0.27% |
+| 200-10-2-c | 714.33 | 718.71 (718.15) | 719.06 (718.73) | 719.22 (715.45) | +0.61% | +0.66% | +0.68% |
+| **Mean** | | | | | **+0.14%** | **+0.16%** | **+0.17%** |
+
+- **Runs at the BKS:** 20/30 (paper variant), 21/30 (uniform), 19/30 (pheromone).
+- **Sign tests against the paper variant** (30 duels): uniform 5 / 21 / 4
+  (p = 0.50); pheromone 2 / 22 / 6 (p = 0.96).
+- **No contradiction with the choice made in comparison mode.** The paper variant
+  is confirmed as our best configuration.
+- **Ceiling.** With the full budget, the paper variant reaches the BKS on 6–7 of the
+  10 instances, so little room is left for any addition.
+
+**Gap of the best solution found so far** (mean over instances and seeds, from
+`traces.csv`):
+
+| Variant | 0.1 s | 1 s | 5 s | 28.5 s |
+|---|---:|---:|---:|---:|
+| Paper variant | 1.43 % | 0.58 % | 0.36 % | 0.14 % |
+| + sat (uniform) | 1.13 % | 0.69 % | 0.34 % | 0.16 % |
+| + sat (pheromone) | 1.21 % | 0.60 % | 0.31 % | 0.17 % |
+
+About 1 s is enough to get within 0.6 % of the BKS on average. The satellite kick is
+ahead early (0.1 s) but not at the end.
+
+### Satellite-kick statistics (comparison mode, 100 runs per variant)
+
+| Variant | Close: tried / reverted / accepted | Open: tried / null / reverted / accepted | Kick slots without a kick (fallback) |
+|---|---|---|---:|
+| uniform | 21 329 / 12 581 (59 %) / 1 416 | 53 160 / 32 749 (62 %) / 8 293 (41 % of non-null) / 2 744 | 8 260 of 50 000 |
+| pheromone | 21 484 / 10 707 (50 %) / 1 110 | 49 680 / 29 196 (59 %) / 7 068 (35 % of non-null) / 3 044 | 8 032 of 50 000 |
+
+How to read the columns:
+- **null:** Split did not use the new satellite, so no daughter was built.
+- **reverted:** the VND undid the kick (it reopened the closed satellite, or closed
+  the opened one).
+- **accepted:** the kick daughter became the new mother.
+- **fallback:** no kick was possible, or all 3 open attempts were null, so the
+  paper's perturbation built that daughter.
+
+### Hypothesis and outcome
+
+**Hypothesis.** The VND cannot open a satellite that only pays off when several
+customers from different trips are gathered into a new trip. A kick that closes a
+satellite, or opens one together with a large enough block of customers, would let
+the search escape these local optima. A pheromone memory would then point the kick
+at satellites that good solutions use.
+
+**Outcome: the mechanism works locally, but the final cost does not improve
+significantly. This is a negative result.**
+
+- **For the mechanism.**
+  - A kick daughter becomes the new mother 10.0 % of the time (9.9 % with
+    pheromone), against 7.1 % for the paper's daughters.
+  - Both kick variants are ahead of the paper variant early in the 30 s runs
+    (gap 1.13–1.21 % against 1.43 % at 0.1 s).
+- **Against a measurable gain.**
+  - **Open kicks are often wasted:** about 60 % are null (Split does not keep the
+    new satellite), and 35–41 % of the remaining ones are undone by the VND.
+  - **Close kicks are undone 50–59 % of the time:** the VND reopens the satellite.
+  - **Little room is left:** the paper's perturbation alone already reaches the BKS
+    on 6–8 of the 10 instances.
+  - **The pheromone adds nothing measurable** over the uniform choice (p = 0.32 in
+    comparison mode).
+- **Decision.** The submitted configuration is the paper's MS-ELS
+  (`--method meta --perturb paper`). It is now the solver's **default method**, which
+  is what the harness runs. The Session 2 configs pin `--method ls` and stay
+  reproducible.
+
+**Limitations.**
+- `m = 1` and the pheromone parameters were fixed a priori and never tuned.
+- The decision rests on 10 public instances.
+- The comparison with the paper is in VND calls, not in local-search strength or in
+  time.

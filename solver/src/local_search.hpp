@@ -192,4 +192,17 @@ Solution local_search(const Instance& instance, const Solution& start, const Dea
                       const LocalSearchOps& ops, LocalSearchStats& stats,
                       const std::function<void(double)>& on_improvement);
 
+/**
+ * @brief Same descent, but with a main-tour cache supplied by the caller.
+ *
+ * The metaheuristic calls the descent thousands of times; sharing one cache
+ * means each set of satellites has its main tour computed only once for the
+ * whole run. The result is exactly the same as with a private cache.
+ *
+ * @param cache Cache whose improves() must equal ops.main (checked by assert).
+ */
+Solution local_search(const Instance& instance, const Solution& start, const Deadline& deadline,
+                      const LocalSearchOps& ops, LocalSearchStats& stats,
+                      const std::function<void(double)>& on_improvement, MainTourCache& cache);
+
 }  // namespace sttrpsd

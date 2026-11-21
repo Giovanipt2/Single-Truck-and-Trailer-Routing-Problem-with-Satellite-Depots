@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "title": "Group 1 — Session 3, performance mode: greedy, local search and the three metaheuristic variants (30 s)",
+  "instance_glob": "../third_party/imtma-2ia-combinopt2026/instances/public/*.json",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "time_limit": 30,
+  "baseline_name": "Reference nearest",
+  "notes": "Performance mode (the professor's protocol): every metaheuristic run uses the whole 30 s budget (the search stops at 28.5 s, leaving the safety margin for validation and writing). Three variants: the paper's MS-ELS, + our satellite kick (uniform), + pheromone sampler. Run in series with no other load on the machine. Build the solver first with `make`.",
+  "solvers": [
+    {
+      "name": "Group 1 — greedy",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "greedy"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Group 1 — local search",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "ls"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Group 1 — metaheuristic (paper MS-ELS)",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "meta",
+        "--perturb",
+        "paper"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Group 1 — metaheuristic + sat (uniform)",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "meta",
+        "--perturb",
+        "sat",
+        "--sampler",
+        "uniform"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Group 1 — metaheuristic + sat (pheromone)",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "meta",
+        "--perturb",
+        "sat",
+        "--sampler",
+        "pheromone"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Reference nearest",
+      "cwd": "../third_party/imtma-2ia-combinopt2026",
+      "command": [
+        "{python}",
+        "-m",
+        "sttrpsd",
+        "baseline",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "nearest"
+      ],
+      "include_in_ranking": false
+    }
+  ]
+}

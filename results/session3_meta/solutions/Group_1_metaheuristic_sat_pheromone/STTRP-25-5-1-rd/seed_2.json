@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-25-5-1-rd",
+  "main_route": [0, 5, 3, 4, 1, 0],
+  "truck_routes": [
+    {"satellite": 1, "customers": [29, 23, 10, 30, 22, 27]},
+    {"satellite": 3, "customers": [19, 6, 28, 13, 12, 14, 17, 25, 20, 9]},
+    {"satellite": 4, "customers": [26, 11, 21, 8, 7, 16]},
+    {"satellite": 5, "customers": [18, 24, 15]}
+  ],
+  "metadata": {"method": "meta", "seed": 2, "config": "perturb=sat,nc=5,ni=10,bmax=4,bpert=10,m=1,sampler=pheromone,f=0.05-0.1"}
+}

@@ -148,8 +148,10 @@ def plot_gap_to_bks(runs: pd.DataFrame, *, solvers: Sequence[str] | None = None,
         if np.isfinite(np.nanmean(values)):
             mean = np.nanmean(values)
             ax.bar(average_x + offset, mean, width, color=colors[solver], edgecolor=SURFACE, linewidth=1)
-            ax.annotate(f"{mean:.1f}%", (average_x + offset, mean), xytext=(0, 3),
-                        textcoords="offset points", ha="center", fontsize=7, color=INK_SECONDARY,
+            # Vertical labels: several small averages side by side would otherwise overlap.
+            ax.annotate(f"{mean:.1f}%" if mean >= 1 else f"{mean:.2f}%", (average_x + offset, mean),
+                        xytext=(0, 3), textcoords="offset points", ha="center", va="bottom",
+                        rotation=90 if len(solver_list) > 3 else 0, fontsize=7, color=INK_SECONDARY,
                         zorder=6, bbox={"boxstyle": "square,pad=0.1", "facecolor": SURFACE,
                                         "edgecolor": "none"})
     extra = []

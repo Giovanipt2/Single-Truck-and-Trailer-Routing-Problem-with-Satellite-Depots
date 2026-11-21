@@ -25,6 +25,7 @@
 #include "greedy.hpp"
 #include "instance.hpp"
 #include "local_search.hpp"
+#include "meta.hpp"
 #include "platform.hpp"
 #include "rng.hpp"
 #include "solution.hpp"
@@ -70,9 +71,53 @@ private:
 /** @brief What solve() returns: the solution and the method-specific log fields. */
 struct SolveResult {
     Solution solution;
-    std::string status = "ok";  ///< "ok", or "greedy_fallback" if the local search result was rejected.
+    std::string status = "ok";  ///< "ok", "greedy_fallback" (ls rejected) or "ls_fallback" (meta rejected).
     std::string details;        ///< Extra "key=value" fields for the summary line (ls only).
 };
+
+/**
+ * @brief The metaheuristic branch of solve(): run, log, check.
+ *
+ * The summary fields include overshoot_ms = time at which the search really
+ * stopped minus the usable budget of the Deadline (negative when it stopped
+ * early, e.g. with --max-daughters).
+ */
+SolveResult solve_meta(const Instance& instance, const Options& options, const Deadline& deadline,
+                       const Stopwatch& clock, const Solution& greedy) {
+    SolveResult result;
+    TraceLog trace(clock);
+    MetaStats stats;
+    result.solution = run_meta(instance, greedy, deadline, options.meta, options.seed, stats,
+                               [&trace](double cost) { trace.add(cost); });
+    const double overshoot_ms = 1000.0 * (clock.elapsed_seconds() - deadline.budget_seconds());
+    const double ms_per_daughter =
+        stats.daughters > 0 ? 1000.0 * stats.search_seconds / static_cast<double>(stats.daughters) : 0.0;
+    const double same_pct =
+        stats.daughters > 0 ? 100.0 * static_cast<double>(stats.same_as_mother) / static_cast<double>(stats.daughters) : 0.0;
+    // Kick counters: tried/null/reverted/accepted for each kind.
+    char buffer[768];
+    std::snprintf(buffer, sizeof(buffer),
+                  " greedy_cost=%.17g ls_cost=%.17g restarts=%lld generations=%lld daughters=%lld"
+                  " paper=%lld sat=%lld kick_fallbacks=%lld close=%lld/%lld/%lld/%lld open=%lld/%lld/%lld/%lld"
+                  " same_as_mother=%.1f%% mother_updates=%lld best_updates=%lld"
+                  " rejected=%lld cache=%zu ms_per_daughter=%.3f overshoot_ms=%.1f stop=%s config=%s",
+                  stats.greedy_cost, stats.ls_cost, stats.restarts, stats.generations, stats.daughters,
+                  stats.paper_daughters, stats.sat_daughters, stats.kick_fallbacks, stats.close_tried,
+                  stats.close_null, stats.close_reverted, stats.close_accepted, stats.open_tried,
+                  stats.open_null, stats.open_reverted, stats.open_accepted, same_pct,
+                  stats.mother_updates, stats.best_updates, stats.rejected, stats.cache_peak,
+                  ms_per_daughter, overshoot_ms, stats.stop_reason.c_str(), options.meta.to_string().c_str());
+    result.details = buffer;
+
+    std::vector<std::string> errors;
+    if (!validate(instance, result.solution, errors)) {
+        report_errors("metaheuristic", errors);
+        LocalSearchStats ls_stats;  // the plain ls result: deterministic, a few milliseconds
+        result.solution = local_search(instance, greedy, deadline, LocalSearchOps(), ls_stats, {});
+        result.status = "ls_fallback";
+    }
+    return result;
+}
 
 /**
  * @brief Runs the method selected by --method.
@@ -84,18 +129,23 @@ struct SolveResult {
  *            evaluate() within 1e-6 relative; otherwise a warning is printed
  *            and the greedy solution is returned instead.
  *
- * Session 3 adds its method here; the deadline and the random generator are
- * already passed (the greedy and the local search are deterministic).
+ *  - meta:   the MS-ELS (meta.hpp), started from ls(greedy) and stopped by the
+ *            deadline. If its result were infeasible, a warning is printed and
+ *            the plain local search result is returned instead.
+ *
+ * The random generator of main() is not used: the metaheuristic derives its
+ * own streams from the seed (greedy and local search are deterministic).
  */
 SolveResult solve(const Instance& instance, const Options& options, const Deadline& deadline,
                   Rng& rng, const Stopwatch& clock) {
-    (void)rng;  // greedy and local search are deterministic
+    (void)rng;
     SolveResult result;
     const Solution greedy = build_greedy(instance);
     if (options.method == "greedy") {
         result.solution = greedy;
         return result;
     }
+    if (options.method == "meta") return solve_meta(instance, options, deadline, clock, greedy);
 
     TraceLog trace(clock);
     LocalSearchStats stats;
@@ -168,7 +218,8 @@ int run(const std::vector<std::string>& arguments, const Stopwatch& clock) {
     const double cost = evaluate(instance, solution);  // full recomputation
 
     const std::string ops = options.method == "ls" ? options.ops.to_string() : "";
-    const std::string text = solution_to_json(instance, solution, options.method, options.seed, ops);
+    const std::string config = options.method == "meta" ? options.meta.to_string() : "";
+    const std::string text = solution_to_json(instance, solution, options.method, options.seed, ops, config);
     if (!write_file_atomically(options.solution_path, text, error)) {
         std::fprintf(stderr, "error: %s\n", error.c_str());
         return 4;

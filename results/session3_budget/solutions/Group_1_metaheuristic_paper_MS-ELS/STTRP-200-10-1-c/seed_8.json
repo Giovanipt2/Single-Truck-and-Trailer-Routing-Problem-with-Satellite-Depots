@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-200-10-1-c",
+  "main_route": [0, 6, 3, 1, 7, 8, 9, 10, 5, 4, 0],
+  "truck_routes": [
+    {"satellite": 6, "customers": [103, 113]},
+    {"satellite": 3, "customers": [67, 76, 55, 78, 53, 86, 71]},
+    {"satellite": 3, "customers": [79, 82, 61, 66, 68, 81, 56, 80, 85, 62]},
+    {"satellite": 3, "customers": [54]},
+    {"satellite": 3, "customers": [59, 69, 60, 74, 52, 63, 58, 57, 73]},
+    {"satellite": 1, "customers": [48, 25, 29, 14, 23, 12, 47, 20, 22, 49, 21]},
+    {"satellite": 1, "customers": [33, 19, 36, 40, 41, 50, 35, 44, 24, 32]},
+    {"satellite": 1, "customers": [34, 26, 30, 13, 28, 37, 43, 46, 27]},
+    {"satellite": 1, "customers": [38, 45, 31, 42, 39, 18, 16, 15, 17]},
+    {"satellite": 7, "customers": [136, 166, 156, 148, 133, 142, 164, 144]},
+    {"satellite": 7, "customers": [159, 165, 155, 167, 140]},
+    {"satellite": 7, "customers": [162, 139, 137, 11, 146, 168, 160, 158, 149, 132]},
+    {"satellite": 8, "customers": [153]},
+    {"satellite": 8, "customers": [151, 131, 143, 157, 135, 141, 147, 138, 170, 134, 163, 161]},
+    {"satellite": 8, "customers": [150, 145, 152, 169, 154]},
+    {"satellite": 9, "customers": [192, 210, 194, 185, 181, 193, 190, 176, 186]},
+    {"satellite": 9, "customers": [189, 187, 179, 209, 178, 206, 199, 195]},
+    {"satellite": 9, "customers": [205, 173, 184, 204, 191, 196, 171, 172, 203, 174]},
+    {"satellite": 10, "customers": [200, 177, 183, 182]},
+    {"satellite": 10, "customers": [188, 180, 198, 208, 201, 207, 202, 197, 175]},
+    {"satellite": 5, "customers": [109, 104, 94, 102, 112, 106]},
+    {"satellite": 5, "customers": [96, 111, 120, 108, 129, 107, 98, 121, 118, 99, 97]},
+    {"satellite": 4, "customers": [115, 101, 100, 92, 116, 117, 127, 105, 91, 125, 75]},
+    {"satellite": 4, "customers": [114, 123, 95, 72, 122, 93, 126]},
+    {"satellite": 4, "customers": [119, 87, 110, 51, 88, 84, 90, 70, 89, 65, 77, 83, 124, 128, 64, 130]}
+  ],
+  "metadata": {"method": "meta", "seed": 8, "config": "perturb=paper,nc=5,ni=10,bmax=4,bpert=10"}
+}

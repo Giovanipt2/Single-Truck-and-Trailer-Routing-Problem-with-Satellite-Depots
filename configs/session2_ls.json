@@ -41,7 +41,9 @@
         "--seed",
         "{seed}",
         "--time-limit",
-        "{time_limit}"
+        "{time_limit}",
+        "--method",
+        "ls"
       ],
       "include_in_ranking": true
     },

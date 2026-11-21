@@ -5,8 +5,9 @@
  * Run from the repository root (as `make test` does), or pass the repository
  * root as the first argument. Each failed CHECK prints file:line and the
  * expression; the exit code is 1 if any check failed. The Session 2 tests
- * (main tour and local search) live in local_search_tests.cpp and are run
- * from main() below.
+ * (main tour and local search) live in local_search_tests.cpp and the
+ * Session 3 tests (giant tour, Split, metaheuristic) in meta_tests.cpp; both
+ * are run from main() below.
  */
 #include <cmath>
 #include <cstdint>
@@ -111,10 +112,12 @@ void test_cli() {
                            "--time-limit", "30"},
                           options, error));
     CHECK(options.instance_path == "a b.json" && options.seed == 2 && options.time_limit == 30.0);
-    CHECK(options.method == "ls");  // the submitted method is the default (harness passes no --method)
+    CHECK(options.method == "meta");  // the submitted method is the default (harness passes no --method)
+    CHECK(options.meta.perturb == "paper" && options.meta.max_daughters < 0);  // paper MS-ELS, by time
     CHECK(options.ops.to_string() == "main,2opt,relocate,resat");
     Options ablation;
-    CHECK(parse_arguments({"--instance", "i", "--solution", "o", "--ops", "main,2opt"}, ablation, error));
+    CHECK(parse_arguments({"--instance", "i", "--solution", "o", "--method", "ls", "--ops", "main,2opt"},
+                          ablation, error));
     CHECK(ablation.method == "ls" && ablation.ops.to_string() == "main,2opt");
     Options greedy;
     CHECK(parse_arguments({"--instance", "i", "--solution", "o", "--method", "greedy"}, greedy, error));
@@ -383,6 +386,7 @@ int main(int argc, char** argv) {
     test_greedy_edge_cases();
     test_trivial_fallback();
     run_local_search_tests();
+    run_meta_tests();
     std::printf("unit tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
