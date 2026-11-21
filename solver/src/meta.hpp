@@ -20,7 +20,7 @@
  *         mother = VND(Split(Mutate(Concat(best), bpert)))   (restart)
  *     return best
  *
- * Differences from the paper (documented in docs/session3_method.md): the
+ * Differences from the paper (documented in the report, report/main.tex): the
  * first mother is our Session 2 local search optimum (so the result is never
  * worse than `ls`), our VND has 3 neighbourhoods instead of 5, the main tour
  * comes from the main-tour cache, and the stop is by time, not by a fixed

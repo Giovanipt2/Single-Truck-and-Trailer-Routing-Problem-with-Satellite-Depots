@@ -6,7 +6,7 @@ Examples (from the repository root, inside the analysis environment)::
     uv run python -m analysis.make_figures --experiment results/session2_ls
     uv run python -m analysis.make_figures --experiment results/session2_ls_ablation --ablation
     uv run python -m analysis.make_figures --experiment results/session1_greedy \\
-        --experiment results/session2_ls --out results/final_comparison/figures
+        --experiment results/session3_meta --out output/combined_figures
     uv run python -m analysis.make_figures --toy docs/figures/toy_solution
 
 Figures (PDF for LaTeX + PNG for Markdown) written to ``--out``

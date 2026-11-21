@@ -11,6 +11,8 @@
 #   make record       store an existing run:  make record EXPERIMENT=session3_meta RUN=output/<run>
 #   make figures      figures of results/EXPERIMENT/ (needs the analysis venv: `uv sync`);
 #                     an EXPERIMENT whose name contains "ablation" also gets the ablation figure
+#   make report-assets  regenerate report/figures/*.pdf and report/tables/*.tex from results/
+#                     (needs the analysis venv: `uv sync`)
 #   make clean        remove bin/ and build/
 #
 # Requirements: a C++17 compiler (g++ >= 7 or clang >= 5) and GNU make.
@@ -55,7 +57,7 @@ EXPERIMENT  ?= session3_meta
 RUN         ?=
 UV          ?= uv
 
-.PHONY: all test sanitize bench record figures clean
+.PHONY: all test sanitize bench record figures report-assets clean
 
 all: $(SOLVER)
 
@@ -91,6 +93,9 @@ record:
 
 figures:
 	$(UV) run python -m analysis.make_figures --experiment results/$(EXPERIMENT) $(if $(findstring ablation,$(EXPERIMENT)),--ablation,)
+
+report-assets:
+	$(UV) run python -m analysis.report_assets
 
 clean:
 	rm -rf bin build

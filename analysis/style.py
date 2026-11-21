@@ -97,7 +97,10 @@ def solver_colors(solvers: Iterable[str], ranked: dict[str, bool] | None = None)
         else:
             colors[solver] = CATEGORICAL[slot]
             used.add(slot)
-    free = [index for index in range(len(CATEGORICAL)) if index not in used]
+    # The method slots (greedy blue, local search orange, metaheuristic aqua) are never given
+    # to another series, even when that method is absent from the figure.
+    reserved = {index for _word, index in METHOD_SLOTS}
+    free = [index for index in range(len(CATEGORICAL)) if index not in used and index not in reserved]
     for solver, slot in zip(pending, free):
         colors[solver] = CATEGORICAL[slot]
     return colors

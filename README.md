@@ -54,6 +54,9 @@ The submitted method runs the greedy, the local search, and then the multi-start
 evolutionary local search of Villegas et al. (2010) for the whole 30 s budget. It reaches
 the best-known solution on 6 of the 10 public instances in every run.
 
+The method, the experimental protocol and the analysis are described in the **report**
+(LaTeX sources in [`report/`](report/)).
+
 The **solver** is a single C++17 executable with no external dependency. It follows the
 course's solver interface and writes solutions in the official JSON format. All
 evaluations use the **professor's independent scorer and benchmark harness**, included
@@ -79,13 +82,6 @@ up the trailer, continues to the next satellite, and finally returns to the depo
 (1; 3, 4), (2; 5) and (2; 6). With capacity QV = 10, customers 5 (q = 8) and 6 (q = 7)
 cannot share a trip. Total cost = 16 + 25.5498… = **41.5498…***
 
-
-
-<p align="center">
-  <img src="img/algorithms-19-00387-g001.png" width="560" alt="Cluster, satellite and clients example">
-</p>
-
-*Example illustrating a cluster of clients around a satellite depot.*
 The decisions are: **which satellites to use and in what order** (main tour), **which
 customers go to which satellite and trip**, and **the visiting order inside each trip**.
 The goal is to minimise the **total distance travelled**.
@@ -168,7 +164,7 @@ is used only for reporting.
 | Ranking per run: `min(1, best cost among groups / our cost)` | every run counts: robustness first, then quality |
 | Keep the greedy, local search and final method **available and comparable** | `--method` switch; one recorded experiment per stage; same protocol |
 | The solver must be **general** (hidden instances) | instances are read as data; no hard-coded routes or tables |
-| Report: method, benchmarking (feasibility, mean/best, dispersion, runtime), analysis, run instructions, AI use | `results/<experiment>/` tables and figures, this README, `docs/` |
+| Report: method, benchmarking (feasibility, mean/best, dispersion, runtime), analysis, run instructions, AI use | `report/` (LaTeX), with tables and figures generated from `results/<experiment>/`; `docs/experiment_log.md` and `docs/ai_usage_log.md` |
 
 ## 4. Our approaches
 
@@ -206,7 +202,7 @@ run takes a few milliseconds, even for `n = 200`.
 
 **Known limitation.** Rule 1 ignores the main-tour cost, so the greedy opens almost every
 satellite (18 of 20 on the 100-20 instances). This was the main target of Session 2.
-Details: [docs/session1_method.md](docs/session1_method.md).
+The full description, with the feasibility argument, is in Section 1 of the [report](report/main.tex).
 
 ### 4.2 Local search (Session 2)
 
@@ -313,7 +309,7 @@ the result is checked several ways:
 **Deliberately left out.**
 
 - Customer exchange (swap), cut for time and scope.
-- Randomness: the seeds have no effect yet.
+- Randomness: the local search is deterministic, so the seed has no effect on it.
 
 **Limitations.**
 
@@ -323,7 +319,7 @@ the result is checked several ways:
 - The random instances with 20 satellites keep 16–17 of them open.
 
 These are the targets of Session 3. Details, formulas and the questions we expect:
-[docs/session2_method.md](docs/session2_method.md).
+Section 1 of the [report](report/main.tex).
 
 ### 4.3 Metaheuristic (Session 3)
 
@@ -375,7 +371,7 @@ All parameters (`nc = 5`, `ni = 10`, `bmax = 4`, `bpert = 10`) are the paper's.
   by Split and many kicks are undone by the local search.
 
 Details, the differences from the paper and the questions we expect:
-[docs/session3_method.md](docs/session3_method.md).
+Section 1 of the [report](report/main.tex).
 
 ## 5. Repository structure
 
@@ -410,7 +406,8 @@ Details, the differences from the paper and the questions we expect:
 ├── analysis/                    report figures and tables (matplotlib / seaborn / pandas, in .venv)
 │   ├── data.py · style.py · plots.py
 │   ├── make_figures.py
-│   └── compare.py               paper-style table, paired sign test, gap over time
+│   ├── compare.py               paper-style table, paired sign test, gap over time
+│   └── report_assets.py         figures and tables of the report (make report-assets)
 │
 ├── results/                     versioned experiment records
 │   ├── reference/               BKS, CFRS and MS-ELS values from the paper
@@ -420,13 +417,16 @@ Details, the differences from the paper and the questions we expect:
 │   ├── session3_meta/
 │   └── session3_budget/
 │
-├── docs/                        method notes, experiment log, AI-usage log, README figures
-├── report/                      LaTeX report
+├── docs/                        experiment log, AI-usage log, README figures
+├── report/                      LaTeX report: main.tex, references.bib, figures/, tables/
 ├── third_party/imtma-2ia-combinopt2026/   professor's tools (git submodule, read-only)
 ├── data/                        copy of the 10 public instances (identical to the submodule's)
-├── original paper/ · project definition/  paper, project statement and slides (PDF)
 └── output/                      raw harness runs (ignored by git)
 ```
+
+The paper and the course statement and slides are kept locally only (`original paper/`,
+`project definition/`, ignored by git): the paper is copyrighted, and the statement is
+distributed with the course.
 
 ## 6. Getting started
 
@@ -563,7 +563,7 @@ uv run python -m analysis.compare --experiment results/session3_budget \
 | Experiment | Solvers | Purpose |
 |---|---|---|
 | `session1_greedy` | greedy (`--method greedy`), Reference nearest | Session 1 baseline |
-| `session2_ls` | greedy, greedy + local search (default method), Reference nearest | the comparison required by the statement, in one harness run |
+| `session2_ls` | greedy, greedy + local search (`--method ls`), Reference nearest | the comparison required by the statement, in one harness run |
 | `session2_ls_ablation` | A0 greedy, A1 `--ops main`, A2 `main,2opt`, A3 `main,2opt,relocate`, A4 all | contribution of each component |
 | `session3_meta` | greedy, ls, meta paper (the default), meta + sat (uniform), meta + sat (pheromone), Reference nearest | **performance mode**: what we submit, 30 s, seeds 0–2 |
 | `session3_budget` | the same solvers with `--max-daughters 2500` | **comparison mode**: the paper's budget of 2500 VND calls, seeds 0–9 (the paper's 10 runs); deterministic; used to choose the default |
@@ -586,7 +586,7 @@ copy of the configuration that points to the `.exe`.
 |---|---|
 | `summary.md` | readable tables: leaderboard; per instance, the cost of **each seed**, mean, best, std, gap to BKS, satellites, trips, times |
 | `per_instance.csv` | the same per instance × solver (`cost_seed0..2, mean_cost, best_cost, worst_cost, std_cost, mean_gap_bks_pct, …`) |
-| `runs.csv` | one row per run: cost, main/trip cost, time, satellites, trips, gaps, normalised score; for the local search also `greedy_cost`, `iterations`, `moves_2opt/relocate/resat`, `stop`, `ops` |
+| `runs.csv` | one row per run: cost, main/trip cost, time, satellites, trips, gaps, normalised score; for the local search also `greedy_cost`, `iterations`, `moves_2opt/relocate/resat`, `stop`, `ops`; for the metaheuristic also `ls_cost`, `restarts`, `daughters`, kick counters (`close`, `open`), `overshoot_ms`, `config` |
 | `traces.csv` | (time, cost) points per run, for convergence plots |
 | `leaderboard.csv` | harness ranking |
 | `results.json`, `report.html`, `results.csv` | official harness outputs; open `report.html` in a browser to inspect routes |
@@ -603,11 +603,17 @@ make figures EXPERIMENT=session2_ls_ablation # adds --ablation (an EXPERIMENT na
 make figures EXPERIMENT=session3_meta        # Session 3, performance mode (also session3_budget)
 # compare several experiments in one set of figures:
 uv run python -m analysis.make_figures --experiment results/session1_greedy \
-       --experiment results/session2_ls --out results/final_comparison/figures
+       --experiment results/session3_meta --out output/combined_figures
 ```
 
 Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`, then
 `.venv/bin/python -m analysis.make_figures …`.
+
+**Report figures and tables.** `make report-assets` (= `uv run python -m analysis.report_assets`)
+regenerates `report/figures/*.pdf` and the table bodies `report/tables/*.tex` from
+`results/session3_meta`, `results/session3_budget` and `results/session2_ls_ablation`; no
+number in the report's tables is typed by hand. The report (`report/main.tex`,
+`references.bib`) compiles with pdfLaTeX + BibTeX, for example on Overleaf.
 
 | Figure | What it shows |
 |---|---|
@@ -803,10 +809,11 @@ and discussion: [docs/experiment_log.md](docs/experiment_log.md).
 | Yanis Blot |
 | Abdelbasset el Hamrit |
 
-Generative AI (Claude Code) was used as an implementation assistant under the team's
-direction. Every suggestion was checked with compilation, tests and the official scorer.
-The log of exchanges, of the decisions taken and of each member's contributions is in
-[docs/ai_usage_log.md](docs/ai_usage_log.md).
+Generative AI was used under the team's direction: Claude (chat) for planning and design
+discussions, and Claude Code as an implementation assistant. Every suggestion was checked
+with compilation, tests and the official scorer. The log of exchanges and decisions is in
+[docs/ai_usage_log.md](docs/ai_usage_log.md); each member's contributions are stated in
+Section 5 of the report.
 
 ## 11. References
 

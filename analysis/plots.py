@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Sequence
 
+import matplotlib
+import matplotlib.ticker
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -412,6 +414,55 @@ def plot_ablation(runs: pd.DataFrame, configurations: Sequence[str], *,
     _headroom(ax, 1.08)
     handles, names = zip(*extra)
     fig.legend(handles, names, loc="outside lower center", ncols=2)
+    return fig
+
+
+def plot_gap_over_time(runs: pd.DataFrame, traces: pd.DataFrame, solvers: Sequence[str], *,
+                       times: Sequence[float] | None = None, time_limit: float | None = 30.0,
+                       title: str | None = None) -> plt.Figure:
+    """Mean gap (%) of the best solution found so far, as a function of time.
+
+    For each run, the best-so-far cost at time t is the best trace point at or
+    before t (``traces.csv``: one point per improvement, plus the final line).
+    The curve is the mean over instances and seeds of the gap to the BKS. A run
+    with no point yet at time t is left out at that time.
+
+    Args:
+        runs: Tidy run table (for the BKS of each instance).
+        traces: Trace table of the same experiment.
+        solvers: Solvers to draw, in legend order.
+        times: Evaluation times in seconds (default: 40 log-spaced values, 0.01–28.5 s).
+        time_limit: Draw the time limit as a vertical line (None to skip).
+        title: Figure title.
+    """
+    grid = np.array(times) if times is not None else np.logspace(-2, np.log10(28.5), 40)
+    bks = runs.groupby("instance")["bks"].first().astype(float)
+    colors = solver_colors(list(solvers))
+    fig, ax = _new_figure(7.0, 3.6)
+    for solver in solvers:
+        data = traces[traces["solver"] == solver]
+        curves = []
+        for (instance, _seed), run in data.groupby(["instance", "seed"]):
+            run = run.sort_values("time_s")
+            best = np.minimum.accumulate(run["cost"].to_numpy())
+            index = np.searchsorted(run["time_s"].to_numpy(), grid, side="right") - 1
+            gap = np.where(index >= 0, 100 * (best[np.clip(index, 0, None)] / bks[instance] - 1), np.nan)
+            curves.append(gap)
+        mean = np.nanmean(np.vstack(curves), axis=0)
+        ax.plot(grid, mean, color=colors[solver], linewidth=1.8, marker="o", markersize=3)
+    if time_limit:
+        ax.axvline(time_limit, color=INK_SECONDARY, linewidth=1)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ticks = [t for t in (0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50) if t <= ax.get_ylim()[1] * 1.5]
+    ax.set_yticks(ticks)
+    ax.set_yticklabels([f"{t:g}" for t in ticks])
+    ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax.grid(axis="x", visible=True)
+    ax.set_xlabel("Time since start (s, log scale)")
+    ax.set_ylabel("Mean gap to BKS (%, log scale)")
+    ax.set_title(title or "Gap of the best solution found so far")
+    _legend(ax, list(solvers), colors, marker="o")
     return fig
 
 

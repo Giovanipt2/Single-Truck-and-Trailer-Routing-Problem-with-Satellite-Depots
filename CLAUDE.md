@@ -18,6 +18,7 @@ make record EXPERIMENT=<name> RUN=output/<run> PYTHON=python3.14   # store an ea
 uv sync && make figures EXPERIMENT=session3_meta                   # figures → results/<experiment>/figures/
                                                                    # (an EXPERIMENT containing "ablation" adds ablation.pdf)
 uv run python -m analysis.compare --experiment results/session3_budget --solver "<baseline>" --versus "<challenger>"
+make report-assets                                                 # report/figures/*.pdf + report/tables/*.tex from results/
 bin/sttrpsd_solver --instance <i> --solution <s> [--method greedy|ls|meta] [--ops main,2opt,relocate,resat]
                    [--perturb paper|sat] [--sampler uniform|pheromone] [--max-daughters N]
 python3.14 scripts/sttrpsd_tools.py score --instance <inst.json> --solution <sol.json>
@@ -57,7 +58,7 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
   `metadata` then records `ops`. `--perturb/--sampler/--max-daughters` are meta only;
   `metadata.config` records the configuration. Tests never rely on the default method
   (they pin `--method`, except one short check that the default is the paper MS-ELS).
-- Local search (Session 2, `local_search.cpp`, `main_tour.cpp`; see `docs/session2_method.md`):
+- Local search (Session 2, `local_search.cpp`, `main_tour.cpp`; see `report/main.tex`, Section 1):
   VND with **best improvement**, fixed order 2-opt (intra-trip) → relocate → satellite change
   ("resat"); restart at 2-opt after every applied move; stop at a local optimum or the
   deadline; ε = 1e-9·max(1, cost). The main tour is a function of the set S of satellites
@@ -67,7 +68,7 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
   > 1e-6 relative falls back to the greedy. Swap is deliberately out (time/scope). It is
   deterministic: seeds give identical results.
 - Metaheuristic (Session 3, `giant_tour`, `split`, `perturbation`, `satellite_sampler`,
-  `meta`; see `docs/session3_method.md`): MS-ELS of Villegas et al. (2010) with our VND.
+  `meta`; see `report/main.tex`, Section 1): MS-ELS of Villegas et al. (2010) with our VND.
   First mother = ls(greedy) (so never worse than ls); daughters = Concat → Mutate(b) → Split
   → VND with one shared `MainTourCache`; `nc=5, ni=10, bmax=4, bpert=10` (paper, not tuned);
   b resets only when the mother improves (Algorithm 5); restart = VND(Split(Mutate(Concat(best),
@@ -103,8 +104,11 @@ The system `python3` on the main dev Mac is 3.9; the course tools need ≥ 3.10,
 
 - Work on `main`; **never commit or push unless explicitly asked**. Nothing is installed
   globally without asking first.
-- **Never modify `third_party/`.** Leave `data/`, `original paper/`, `project definition/`
-  and `report/` alone unless asked.
+- **Never modify `third_party/`.** Leave `data/` alone unless asked. `original paper/` and
+  `project definition/` are local only (ignored by git: copyrighted paper, course material).
+- The report lives in `report/` (`main.tex`, `references.bib`, `figures/`, `tables/`,
+  compiled on Overleaf with pdfLaTeX). Its figures and tables are generated from
+  `results/`, never typed by hand.
 - The solver is general: no hard-coded routes or per-instance tables (the BKS table in
   `results/` is for reporting only).
 - Do not add local search, metaheuristics, Split or greedy optimisations outside the

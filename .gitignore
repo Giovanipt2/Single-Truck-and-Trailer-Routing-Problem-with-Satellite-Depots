@@ -16,7 +16,12 @@ bin/
 
 # Benchmark and scratch outputs: every benchmark goes into a fresh directory
 output/
+
+# Course material kept locally only (copyrighted paper, course statement and slides)
+original paper/
+Original paper/
 project definition/
+Project definition/
 
 # macOS / editors
 .DS_Store
