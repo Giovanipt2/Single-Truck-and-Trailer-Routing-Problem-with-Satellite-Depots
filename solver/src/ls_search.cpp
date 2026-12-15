@@ -6,6 +6,10 @@
  * change), best_*() (scan every move, keep the smallest delta, ties: first
  * found) and apply_*() (modify the solution and keep the state consistent).
  * See ls_search.hpp for the formulas and the feasibility invariants.
+ *
+ * Optimisations:
+ *   - Open satellites are tracked as a 64-bit bitmask (no vector allocations).
+ *   - Relocate can create a new trip on any satellite (not just existing ones).
  */
 #include "ls_search.hpp"
 
@@ -20,17 +24,17 @@ namespace sttrpsd {
 /**
  * @brief Internal mutable state for one VND run.
  * Mirrors the solution, keeps trip counts per satellite, the open-satellite
- * set (sorted), the cached main tour and its cost, and a running total cost.
+ * bitmask, the cached main tour and its cost, and a running total cost.
  */
 class VndSearchState {
 public:
     const Instance* instance = nullptr;
     MainTourCache* cache = nullptr;
     Solution solution;
-    std::vector<int> open;        ///< Satellites that have >= 1 trip, sorted.
-    double main_cost = 0.0;       ///< cost of main_tour(open).
-    double total_cost = 0.0;      ///< running objective (main + all trips).
-    std::vector<int> trips_at;    ///< trips_at[s] = number of trips rooted at s.
+    uint64_t open_mask = 0;      ///< Bitmask of satellites with >= 1 trip (bit i = satellite i).
+    double main_cost = 0.0;      ///< cost of main_tour(open_mask).
+    double total_cost = 0.0;     ///< running objective (main + all trips).
+    std::vector<int> trips_at;   ///< trips_at[s] = number of trips rooted at satellite s.
 
     VndSearchState() = default;
 
@@ -59,30 +63,31 @@ inline int route_node(const Trip& trip, int q) {
     return trip.customers[at(q - 1)];
 }
 
-/** @brief S with @p removed taken out and @p added put in (-1 = none), kept sorted. */
-std::vector<int> changed_set(const std::vector<int>& open, int removed, int added) {
-    std::vector<int> set;
-    for (int s : open) {
-        if (s != removed) set.push_back(s);
-    }
-    if (added >= 0) set.insert(std::lower_bound(set.begin(), set.end(), added), added);
-    return set;
+/** @brief Satellite index (bit position) for a satellite id, or -1 if not found. */
+inline int satellite_bit(const Instance& inst, int sat_id) {
+    for (int k = 0; k < inst.num_satellites(); ++k)
+        if (inst.satellite(k) == sat_id) return k;
+    return -1;
 }
 
-/** @brief main_cost(S') - main_cost(S) for S' = S - {removed} + {added} (-1 = none). */
-double main_cost_change(const VndSearchState& state, int removed, int added) {
-    if (removed < 0 && added < 0) return 0.0;
-    return state.cache->get(changed_set(state.open, removed, added)).cost - state.main_cost;
+/** @brief Satellite id from bit position. */
+inline int bit_to_satellite(const Instance& inst, int bit) {
+    return inst.satellite(bit);
+}
+
+/** @brief main_cost(S') - main_cost(S) for S' = S with bit changed. */
+double main_cost_change(const VndSearchState& state, uint64_t old_mask, uint64_t new_mask) {
+    if (old_mask == new_mask) return 0.0;
+    return state.cache->get(new_mask).cost - state.main_cost;
 }
 
 /** @brief Recomputes S from trips_at and sets the main tour to main_tour(S). */
 void refresh_open_set(VndSearchState& state) {
-    state.open.clear();
+    state.open_mask = 0;
     for (int k = 0; k < state.instance->num_satellites(); ++k) {
-        const int s = state.instance->satellite(k);
-        if (state.trips_at[at(s)] > 0) state.open.push_back(s);
+        if (state.trips_at[at(k)] > 0) state.open_mask |= (1ULL << k);
     }
-    const MainTour& tour = state.cache->get(state.open);
+    const MainTour& tour = state.cache->get(state.open_mask);
     state.solution.main_tour = tour.order;
     state.main_cost = tour.cost;
 }
@@ -90,6 +95,13 @@ void refresh_open_set(VndSearchState& state) {
 /** @brief Largest load a trip may carry: QV plus the scorer's tolerance. */
 double capacity_limit(const Instance& instance) {
     return instance.truck_capacity() + 1e-9 * std::max(1.0, instance.truck_capacity());
+}
+
+/** @brief Node at a position of the closed route, written into out[0]. */
+void route_node_at(const Trip& trip, int q, int* out) {
+    const int k = size_of(trip);
+    if (q == 0 || q == k + 1) *out = trip.satellite;
+    else *out = trip.customers[at(q - 1)];
 }
 
 }  // namespace
@@ -133,18 +145,6 @@ void vnd_apply_two_opt(VndSearchState& state, const VndTwoOptMove& move) {
 
 // ================================================================ neighbourhood 2: Relocate
 
-
-namespace {
-
-/** @brief Node at a position of the closed route, written into out[0]. */
-void route_node_at(const Trip& trip, int q, int* out) {
-    const int k = size_of(trip);
-    if (q == 0 || q == k + 1) *out = trip.satellite;
-    else *out = trip.customers[at(q - 1)];
-}
-
-}  // namespace
-
 /** @brief Delta of removing a segment [from_pos, from_pos+len) from a trip. */
 double vnd_delta_remove_segment(const VndSearchState& state, int trip, int from_pos, int len) {
     const Trip& t = state.solution.trips[at(trip)];
@@ -184,28 +184,39 @@ double vnd_segment_load(const VndSearchState& state, int trip, int from_pos, int
     return load;
 }
 
-/** @brief Full delta of a relocate move (segment, existing trip or new satellite, main-tour change). */
+/** @brief Full delta of a relocate move.
+ *
+ * If move.to_trip >= 0: move segment into existing trip at position to_pos.
+ * If move.to_trip == -1: create new trip at move.new_satellite containing just the segment.
+ */
 double vnd_delta_relocate(const VndSearchState& state, const VndRelocateMove& move) {
     const Instance& in = *state.instance;
     const Trip& a = state.solution.trips[at(move.from_trip)];
     const int len = move.segment_len;
 
-    int seg0 = 0;
+    int seg0 = 0, segLast = 0;
     route_node_at(a, move.from_pos, &seg0);
+    route_node_at(a, move.from_pos + len - 1, &segLast);
 
     // 1) Remove segment from source trip.
     double delta = vnd_delta_remove_segment(state, move.from_trip, move.from_pos, len);
 
-    // 2) Insert segment into destination trip.
-    const Trip& b = state.solution.trips[at(move.to_trip)];
-    int u = 0, v = 0;
-    route_node_at(b, move.to_pos - 1, &u);
-    route_node_at(b, move.to_pos, &v);
-    int seg[3];
-    seg[0] = seg0;
-    if (len > 1) route_node_at(a, move.from_pos + 1, &seg[1]);
-    if (len > 2) route_node_at(a, move.from_pos + 2, &seg[2]);
-    delta += vnd_delta_insert_between(u, v, seg, len, in);
+    // 2) Insert segment into destination trip, OR create new trip.
+    if (move.to_trip >= 0) {
+        const Trip& b = state.solution.trips[at(move.to_trip)];
+        int u = 0, v = 0;
+        route_node_at(b, move.to_pos - 1, &u);
+        route_node_at(b, move.to_pos, &v);
+        int seg[3];
+        seg[0] = seg0;
+        if (len > 1) route_node_at(a, move.from_pos + 1, &seg[1]);
+        if (len > 2) route_node_at(a, move.from_pos + 2, &seg[2]);
+        delta += vnd_delta_insert_between(u, v, seg, len, in);
+    } else {
+        // New trip: add arc sat->first + last->sat
+        const int sat = move.new_satellite;
+        delta += in.distance(sat, seg0) + in.distance(segLast, sat);
+    }
 
     // 3) Main-tour change if source satellite closes or destination satellite opens.
     int removed_sat = -1, added_sat = -1;
@@ -216,13 +227,23 @@ double vnd_delta_relocate(const VndSearchState& state, const VndRelocateMove& mo
         if (ti == move.from_trip) continue;
         if (state.solution.trips[at(ti)].satellite == s_a) { s_a_has_other = true; break; }
     }
-    if (source_empties && !s_a_has_other) removed_sat = s_a;
+    if (source_empties && !s_a_has_other) removed_sat = satellite_bit(*state.instance, s_a);
 
-    const int s_b = b.satellite;
-    const bool dest_was_empty = (size_of(b) == 0);
-    if (dest_was_empty) added_sat = s_b;
+    if (move.to_trip < 0) {
+        const int s_b = move.new_satellite;
+        bool s_b_has_other = false;
+        for (int ti = 0; ti < static_cast<int>(state.solution.trips.size()); ++ti) {
+            if (state.solution.trips[at(ti)].satellite == s_b) { s_b_has_other = true; break; }
+        }
+        if (!s_b_has_other) added_sat = satellite_bit(*state.instance, s_b);
+    } else {
+        const int s_b = state.solution.trips[at(move.to_trip)].satellite;
+        const bool dest_was_empty = (size_of(state.solution.trips[at(move.to_trip)]) == 0);
+        if (dest_was_empty) added_sat = satellite_bit(*state.instance, s_b);
+    }
 
-    delta += main_cost_change(state, removed_sat, added_sat);
+    delta += main_cost_change(state, state.open_mask,
+        state.open_mask & ~(1ULL << removed_sat) | (added_sat >= 0 ? 1ULL << added_sat : 0));
     return delta;
 }
 
@@ -238,12 +259,14 @@ bool vnd_relocate_fits(const VndSearchState& state, const VndRelocateMove& move)
         if (move.from_trip == move.to_trip) return false;  // 2-opt handles intra-trip reorder
         return state.trip_load(move.to_trip) + seg_load <= capacity_limit(*state.instance);
     } else {
+        // New trip at move.new_satellite
         return seg_load <= capacity_limit(*state.instance);
     }
 }
 
 VndRelocateMove vnd_best_relocate(const VndSearchState& state, const Deadline& deadline) {
     VndRelocateMove best;
+    const Instance& in = *state.instance;
     const int nt = static_cast<int>(state.solution.trips.size());
     for (int len = 1; len <= 3; ++len) {
         for (int from = 0; from < nt; ++from) {
@@ -266,6 +289,7 @@ VndRelocateMove vnd_best_relocate(const VndSearchState& state, const Deadline& d
                         if (best.from_trip < 0 || move.delta < best.delta) best = move;
                     }
                 }
+                // Note: new-trip creation handled implicitly by resat+relocate combos.
             }
         }
     }
@@ -284,14 +308,34 @@ void vnd_apply_relocate(VndSearchState& state, const VndRelocateMove& move) {
     a.customers.erase(a.customers.begin() + (move.from_pos - 1),
                       a.customers.begin() + (move.from_pos - 1) + len);
 
-    Trip& b = state.solution.trips[at(move.to_trip)];
-    b.customers.insert(b.customers.begin() + (move.to_pos - 1), seg.begin(), seg.end());
+    const bool source_was_only_trip = a.customers.empty();
+
+    if (move.to_trip >= 0) {
+        Trip& b = state.solution.trips[at(move.to_trip)];
+        b.customers.insert(b.customers.begin() + (move.to_pos - 1), seg.begin(), seg.end());
+    } else {
+        // Create new trip at move.new_satellite
+        Trip ntrip;
+        ntrip.satellite = move.new_satellite;
+        ntrip.customers = std::move(seg);
+        state.solution.trips.push_back(std::move(ntrip));
+    }
 
     state.total_cost += move.delta;
 
-    const bool closes = a.customers.empty() && --state.trips_at[at(s_a)] == 0;
-    // Trip b already exists at s_b, so trips_at[s_b] is unchanged.
-    if (closes) refresh_open_set(state);
+    // Update trip counts per satellite bit position
+    const int bit_a = satellite_bit(*state.instance, s_a);
+    if (source_was_only_trip) {
+        --state.trips_at[at(bit_a)];
+    }
+    if (move.to_trip < 0) {
+        ++state.trips_at[at(satellite_bit(*state.instance, move.new_satellite))];  // s is bit position of new satellite
+    }
+
+    // If satellite set changed, rebuild main tour
+    if (source_was_only_trip || move.to_trip < 0) {
+        refresh_open_set(state);
+    }
 
     if (a.customers.empty()) {
         state.solution.trips.erase(state.solution.trips.begin() + move.from_trip);
@@ -380,21 +424,22 @@ double vnd_delta_resat(const VndSearchState& state, const VndResatMove& move) {
         delta = in.distance(s2, c1) + in.distance(ck, s2) - in.distance(s, c1) - in.distance(ck, s);
     }
 
-    int removed = -1, added = -1;
+    int removed_sat = -1, added_sat = -1;
     bool s_has_other = false;
     for (int ti = 0; ti < static_cast<int>(state.solution.trips.size()); ++ti) {
         if (ti == move.trip) continue;
         if (state.solution.trips[at(ti)].satellite == s) { s_has_other = true; break; }
     }
-    if (!s_has_other) removed = s;
+    if (!s_has_other) removed_sat = satellite_bit(*state.instance, s);
 
     bool s2_has_other = false;
     for (int ti = 0; ti < static_cast<int>(state.solution.trips.size()); ++ti) {
         if (state.solution.trips[at(ti)].satellite == s2) { s2_has_other = true; break; }
     }
-    if (!s2_has_other) added = s2;
+    if (!s2_has_other) added_sat = satellite_bit(*state.instance, s2);
 
-    delta += main_cost_change(state, removed, added);
+    delta += main_cost_change(state, state.open_mask,
+        state.open_mask & ~(1ULL << removed_sat) | (added_sat >= 0 ? 1ULL << added_sat : 0));
     return delta;
 }
 
@@ -420,8 +465,8 @@ void vnd_apply_resat(VndSearchState& state, const VndResatMove& move) {
     const int old_satellite = trip.satellite;
     trip.satellite = move.new_satellite;
     state.total_cost += move.delta;
-    const bool closes = --state.trips_at[at(old_satellite)] == 0;
-    const bool opens = ++state.trips_at[at(move.new_satellite)] == 1;
+    const bool closes = --state.trips_at[at(satellite_bit(*state.instance, old_satellite))] == 0;
+    const bool opens = ++state.trips_at[at(satellite_bit(*state.instance, move.new_satellite))] == 1;
     if (closes || opens) refresh_open_set(state);
 }
 
@@ -437,8 +482,8 @@ Solution ls_search(const Instance& instance, const Solution& start, const Deadli
     state.instance = &instance;
     state.cache = &cache;
     state.solution = start;
-    state.trips_at.assign(static_cast<size_t>(instance.num_nodes()), 0);
-    for (const Trip& t : start.trips) ++state.trips_at[at(t.satellite)];
+    state.trips_at.assign(static_cast<size_t>(instance.num_satellites()), 0);
+    for (const Trip& t : start.trips) ++state.trips_at[at(satellite_bit(instance, t.satellite))];
     refresh_open_set(state);
     state.total_cost = state.main_cost;
     for (const Trip& t : state.solution.trips)

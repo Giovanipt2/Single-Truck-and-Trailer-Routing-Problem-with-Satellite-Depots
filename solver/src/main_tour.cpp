@@ -96,11 +96,35 @@ MainTour build_main_tour(const Instance& instance, const std::vector<int>& satel
     return tour;
 }
 
+std::vector<int> MainTourCache::mask_to_satellites(const Instance& instance, uint64_t mask) {
+    std::vector<int> sats;
+    for (int k = 0; k < instance.num_satellites(); ++k) {
+        if (mask & (1ULL << k)) sats.push_back(instance.satellite(k));
+    }
+    return sats;
+}
+
 const MainTour& MainTourCache::get(const std::vector<int>& sorted_satellites) {
     assert(std::is_sorted(sorted_satellites.begin(), sorted_satellites.end()));
-    const auto found = cache_.find(sorted_satellites);
+    // Convert to bitmask key and delegate
+    uint64_t mask = 0;
+    for (int s : sorted_satellites) {
+        // Find the bit position for this satellite
+        for (int k = 0; k < instance_.num_satellites(); ++k) {
+            if (instance_.satellite(k) == s) {
+                mask |= (1ULL << k);
+                break;
+            }
+        }
+    }
+    return get(mask);
+}
+
+const MainTour& MainTourCache::get(uint64_t mask) {
+    const auto found = cache_.find(mask);
     if (found != cache_.end()) return found->second;
-    return cache_.emplace(sorted_satellites, build_main_tour(instance_, sorted_satellites, improve_))
+    std::vector<int> sats = mask_to_satellites(instance_, mask);
+    return cache_.emplace(mask, build_main_tour(instance_, sats, improve_))
         .first->second;
 }
 

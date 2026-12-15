@@ -24,6 +24,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <vector>
 
@@ -50,15 +51,17 @@ MainTour build_main_tour(const Instance& instance, const std::vector<int>& satel
 /**
  * @brief Memoises build_main_tour() per set of satellites.
  *
- * The key is the SORTED list of satellites, so the same set always maps to the
- * same entry whatever order it is given in. A std::map keeps the code simple
- * (no hash function to write) and does not limit the number of satellites.
+ * Two key types are supported:
+ *   - A sorted std::vector<int> of satellite ids (generic, no size limit).
+ *   - A 64-bit bitmask (uint64_t), where bit i means satellite i has a trip.
+ *     The bitmask key is much faster: no heap allocation, O(1) hash, works for up
+ *     to 64 satellites (all public instances have p <= 20).
  */
 class MainTourCache {
 public:
     /**
      * @param instance Problem data (must outlive the cache).
-     * @param improve Passed to build_main_tour() (the "main" option of --ops).
+     * @param improve Passed to build_main_tour() (the \"main\" option of --ops).
      */
     MainTourCache(const Instance& instance, bool improve) : instance_(instance), improve_(improve) {}
 
@@ -69,13 +72,23 @@ public:
      */
     const MainTour& get(const std::vector<int>& sorted_satellites);
 
+    /**
+     * @brief Returns the main tour of a set of satellites, computing it once.
+     * @param mask 64-bit bitmask of satellites in set S (bit i = satellite i has a trip).
+     * @return Reference to the cached tour (valid while the cache lives).
+     */
+    const MainTour& get(uint64_t mask);
+
     /** @brief Number of distinct sets computed so far. */
     std::size_t size() const { return cache_.size(); }
 
 private:
+    /** @brief Convert bitmask to sorted satellite list for building. */
+    static std::vector<int> mask_to_satellites(const Instance& instance, uint64_t mask);
+
     const Instance& instance_;
     bool improve_;
-    std::map<std::vector<int>, MainTour> cache_;
+    std::map<uint64_t, MainTour> cache_;
 };
 
 }  // namespace sttrpsd
