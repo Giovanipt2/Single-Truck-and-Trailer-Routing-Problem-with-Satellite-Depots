@@ -176,8 +176,8 @@ SolveResult solve(const Instance& instance, const Options& options, const Deadli
 
     if (options.method == "sa") {
         SAStrategy sa_strategy;
-        sa_strategy.relocate = options.ops.relocate;
-        sa_strategy.swap = true;   // LocalSearchOps has no swap; SA always includes it
+        sa_strategy.relocate = true;
+        sa_strategy.swap = true;
         sa_strategy.two_opt = options.ops.two_opt;
         SAStats sa_stats;
         result.solution = sa_search(instance, greedy, deadline, sa_strategy, sa_stats,

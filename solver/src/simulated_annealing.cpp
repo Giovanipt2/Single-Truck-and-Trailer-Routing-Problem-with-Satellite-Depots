@@ -193,10 +193,10 @@ Solution sa_search(const Instance& instance, const Solution& start, const Deadli
     if (T0 < 1e-6) T0 = 0.05 * std::max(1.0, stats.start_cost);
     stats.initial_temperature = T0;
 
-    const double ae = 0.0005;      // exponential cooling rate
-    const int kMaxNeighbors = 5;   // neighbours to check per iteration
-    const int maxShake = 6;        // max shaking strength
-    const int shakeBase = 2;       // base number of shake moves
+    const double ae = 0.0001;      // exponential cooling rate (5x slower for better exploration)
+    const int kMaxNeighbors = 8;   // neighbours to check per iteration
+    const int maxShake = 8;        // max shaking strength
+    const int shakeBase = 3;       // base number of shake moves
 
     double T = T0;
     int numItBetweenImprovement = 0;
@@ -291,6 +291,26 @@ Solution sa_search(const Instance& instance, const Solution& start, const Deadli
 
     stats.final_temperature = T;
     stats.stop_reason = (T <= 1e-9) ? "temperature_min" : "deadline";
+
+    // --- Final VND polish on the best solution ---
+    {
+        VndOps vnd_ops;
+        vnd_ops.main = true;
+        vnd_ops.two_opt = true;
+        vnd_ops.relocate = true;
+        vnd_ops.swap = true;
+        vnd_ops.resat = true;
+        VndStats vnd_stats;
+        Solution polished = ls_search(instance, best, deadline, vnd_ops, vnd_stats,
+                                      [&](double) {});
+        const double polished_cost = evaluate(instance, polished);
+        if (polished_cost < best_cost - 1e-9 * std::max(1.0, best_cost)) {
+            best = polished;
+            best_cost = polished_cost;
+            stats.best_cost = best_cost;
+        }
+    }
+
     return best;
 }
 
