@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-200-10-1-c",
+  "main_route": [0, 6, 3, 1, 7, 8, 9, 10, 5, 4, 0],
+  "truck_routes": [
+    {"satellite": 6, "customers": [113, 103, 79, 61, 82, 88, 51, 110, 87, 119, 125]},
+    {"satellite": 3, "customers": [62, 76, 55, 78, 53, 86, 73]},
+    {"satellite": 3, "customers": [67, 85, 80, 56, 81, 84, 68, 66, 59]},
+    {"satellite": 3, "customers": [54]},
+    {"satellite": 3, "customers": [57, 58, 63, 52, 74, 60, 69, 71]},
+    {"satellite": 1, "customers": [33, 26, 41, 40, 36, 19, 30, 13, 28, 37]},
+    {"satellite": 1, "customers": [32, 50, 35, 24, 44, 14, 29, 25, 48]},
+    {"satellite": 1, "customers": [38, 45, 43, 46, 27, 34]},
+    {"satellite": 1, "customers": [42, 31, 39, 18, 16, 15, 17, 49, 22, 47, 20, 12, 23, 21]},
+    {"satellite": 7, "customers": [159, 144, 136, 148, 156, 166]},
+    {"satellite": 7, "customers": [140, 167, 155, 142, 133, 164, 165]},
+    {"satellite": 7, "customers": [162, 139, 137, 11, 146, 168, 160, 158, 149, 132]},
+    {"satellite": 8, "customers": [153]},
+    {"satellite": 8, "customers": [161, 163, 134, 170, 138, 147, 141, 157, 135, 143, 131, 151]},
+    {"satellite": 8, "customers": [150, 152, 145, 169, 154]},
+    {"satellite": 9, "customers": [186, 176, 190, 193, 181, 185, 194, 210, 192]},
+    {"satellite": 9, "customers": [189, 187, 179, 209, 178, 206, 199, 195]},
+    {"satellite": 9, "customers": [205, 173, 184, 204, 191, 196, 171, 172, 203, 174]},
+    {"satellite": 10, "customers": [182, 183, 177, 200]},
+    {"satellite": 10, "customers": [188, 180, 198, 208, 201, 207, 202, 197, 175]},
+    {"satellite": 5, "customers": [96, 111, 106, 112, 102, 94, 104, 109]},
+    {"satellite": 5, "customers": [99, 118, 121, 92, 116, 98, 107, 129, 108, 120, 97]},
+    {"satellite": 4, "customers": [75, 115, 91, 105, 127, 117, 100, 101]},
+    {"satellite": 4, "customers": [114, 123, 95, 130, 64, 128, 124, 83, 77, 65, 89, 70, 90, 122, 72, 93, 126]}
+  ],
+  "metadata": {"method": "meta", "seed": 4, "config": "perturb=sat,nc=5,ni=10,bmax=4,bpert=10,m=1,sampler=uniform,f=0.05-0.1"}
+}

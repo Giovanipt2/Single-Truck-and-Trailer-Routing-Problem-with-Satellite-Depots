@@ -10,7 +10,7 @@ namespace sttrpsd {
 
 std::string solution_to_json(const Instance& instance, const Solution& solution,
                              const std::string& method, std::uint64_t seed,
-                             const std::string& ops) {
+                             const std::string& ops, const std::string& config) {
     const auto id = [&](int node) { return std::to_string(instance.original_id(node)); };
     std::string out = "{\n";
     out += "  \"schema_version\": 1,\n";
@@ -33,6 +33,7 @@ std::string solution_to_json(const Instance& instance, const Solution& solution,
     out += "  \"metadata\": {\"method\": " + json::quote(method) +
            ", \"seed\": " + std::to_string(seed);
     if (!ops.empty()) out += ", \"ops\": " + json::quote(ops);
+    if (!config.empty()) out += ", \"config\": " + json::quote(config);
     out += "}\n";
     out += "}\n";
     return out;

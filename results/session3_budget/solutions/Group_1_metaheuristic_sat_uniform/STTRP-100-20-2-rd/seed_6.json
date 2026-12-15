@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-100-20-2-rd",
+  "main_route": [0, 20, 17, 13, 1, 14, 9, 6, 3, 0],
+  "truck_routes": [
+    {"satellite": 20, "customers": [108]},
+    {"satellite": 17, "customers": [68, 48, 31, 52, 62, 93, 47, 109, 56, 105, 111, 22, 115, 53]},
+    {"satellite": 13, "customers": [73, 80, 75, 41, 96, 25, 102, 45, 117, 60, 63, 61, 58, 91, 79, 103, 21, 104, 98, 82, 110, 120, 85]},
+    {"satellite": 1, "customers": [67, 26, 87, 81, 118, 76, 23, 36, 90, 69, 35, 92, 40, 32, 24]},
+    {"satellite": 1, "customers": [100]},
+    {"satellite": 14, "customers": [66, 77, 71, 112, 72, 29]},
+    {"satellite": 9, "customers": [28, 27, 83, 88, 74, 51, 113, 43, 64, 84, 55, 34, 70, 95, 99, 94]},
+    {"satellite": 6, "customers": [107, 101, 44, 65, 38, 37, 116, 33, 50, 49, 97, 54, 106, 30, 57, 119, 39, 78, 59, 46, 86]},
+    {"satellite": 3, "customers": [114, 42, 89]}
+  ],
+  "metadata": {"method": "meta", "seed": 6, "config": "perturb=sat,nc=5,ni=10,bmax=4,bpert=10,m=1,sampler=uniform,f=0.05-0.1"}
+}

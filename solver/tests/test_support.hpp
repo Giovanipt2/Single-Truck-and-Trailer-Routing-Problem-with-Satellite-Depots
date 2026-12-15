@@ -57,6 +57,9 @@ sttrpsd::Instance load_or_fail(const std::string& file);
 /** @brief Runs the Session 2 tests (main tour and local search); defined in local_search_tests.cpp. */
 void run_local_search_tests();
 
+/** @brief Runs the Session 3 tests (giant tour, Split, metaheuristic); defined in meta_tests.cpp. */
+void run_meta_tests();
+
 }  // namespace sttrpsd_test
 
 /** @brief Records one check; prints the failing expression and its location. */

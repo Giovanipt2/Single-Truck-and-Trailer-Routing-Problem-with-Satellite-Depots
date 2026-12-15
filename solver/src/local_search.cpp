@@ -320,9 +320,16 @@ void apply_resat(SearchState& state, const ResatMove& move) {
 Solution local_search(const Instance& instance, const Solution& start, const Deadline& deadline,
                       const LocalSearchOps& ops, LocalSearchStats& stats,
                       const std::function<void(double)>& on_improvement) {
+    MainTourCache cache(instance, ops.main);  // private cache: the Session 2 behaviour
+    return local_search(instance, start, deadline, ops, stats, on_improvement, cache);
+}
+
+Solution local_search(const Instance& instance, const Solution& start, const Deadline& deadline,
+                      const LocalSearchOps& ops, LocalSearchStats& stats,
+                      const std::function<void(double)>& on_improvement, MainTourCache& cache) {
+    assert(cache.improves() == ops.main);
     stats = LocalSearchStats();
     stats.start_cost = evaluate(instance, start);
-    MainTourCache cache(instance, ops.main);
     SearchState state = make_search_state(instance, start, cache);  // main tour := main_tour(S)
     if (on_improvement) on_improvement(state.total_cost);
 

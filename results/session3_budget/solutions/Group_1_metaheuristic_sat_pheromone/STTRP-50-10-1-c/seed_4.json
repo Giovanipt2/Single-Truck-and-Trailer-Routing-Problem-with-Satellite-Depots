@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-50-10-1-c",
+  "main_route": [0, 9, 8, 7, 6, 3, 5, 2, 4, 0],
+  "truck_routes": [
+    {"satellite": 9, "customers": [60, 54, 57, 52, 56, 58, 55, 59, 51, 53]},
+    {"satellite": 8, "customers": [43, 46, 47, 45, 49, 41, 44, 48]},
+    {"satellite": 7, "customers": [50, 42]},
+    {"satellite": 6, "customers": [37, 36, 25]},
+    {"satellite": 3, "customers": [24, 30, 28, 23, 33]},
+    {"satellite": 5, "customers": [27]},
+    {"satellite": 2, "customers": [22, 20, 16, 18, 15, 17, 12, 14, 21, 26, 38, 34]},
+    {"satellite": 4, "customers": [31, 32, 29, 35, 11, 13, 19, 40, 39]}
+  ],
+  "metadata": {"method": "meta", "seed": 4, "config": "perturb=sat,nc=5,ni=10,bmax=4,bpert=10,m=1,sampler=pheromone,f=0.05-0.1"}
+}

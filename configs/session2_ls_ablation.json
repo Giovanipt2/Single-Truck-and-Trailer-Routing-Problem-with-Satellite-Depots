@@ -42,7 +42,9 @@
         "--time-limit",
         "{time_limit}",
         "--ops",
-        "main"
+        "main",
+        "--method",
+        "ls"
       ],
       "include_in_ranking": true
     },
@@ -60,7 +62,9 @@
         "--time-limit",
         "{time_limit}",
         "--ops",
-        "main,2opt"
+        "main,2opt",
+        "--method",
+        "ls"
       ],
       "include_in_ranking": true
     },
@@ -78,7 +82,9 @@
         "--time-limit",
         "{time_limit}",
         "--ops",
-        "main,2opt,relocate"
+        "main,2opt,relocate",
+        "--method",
+        "ls"
       ],
       "include_in_ranking": true
     },
@@ -96,7 +102,9 @@
         "--time-limit",
         "{time_limit}",
         "--ops",
-        "main,2opt,relocate,resat"
+        "main,2opt,relocate,resat",
+        "--method",
+        "ls"
       ],
       "include_in_ranking": true
     }

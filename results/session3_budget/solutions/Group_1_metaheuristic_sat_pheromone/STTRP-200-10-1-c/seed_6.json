@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "instance": "STTRP-200-10-1-c",
+  "main_route": [0, 6, 3, 1, 7, 8, 9, 10, 5, 4, 0],
+  "truck_routes": [
+    {"satellite": 6, "customers": [103, 113]},
+    {"satellite": 3, "customers": [67, 71, 59, 66, 61, 82, 79, 54]},
+    {"satellite": 3, "customers": [62, 76, 55, 78, 53, 86]},
+    {"satellite": 3, "customers": [73, 57, 58, 63, 52, 74, 60, 69, 68]},
+    {"satellite": 1, "customers": [42, 31, 39, 15, 17, 16, 18, 22, 49, 20, 47, 12, 23, 21]},
+    {"satellite": 1, "customers": [50, 41, 40, 19, 36, 11, 30, 13, 28, 37]},
+    {"satellite": 1, "customers": [48, 25, 29, 14, 44, 24, 35, 32]},
+    {"satellite": 1, "customers": [33, 26, 34, 27, 46, 43, 45, 38]},
+    {"satellite": 7, "customers": [132, 162, 158, 160, 168, 146, 137, 139, 155]},
+    {"satellite": 7, "customers": [140, 167, 165, 159]},
+    {"satellite": 7, "customers": [136, 166, 156, 148, 133, 142, 164, 144]},
+    {"satellite": 8, "customers": [153]},
+    {"satellite": 8, "customers": [131, 143, 135, 157, 149, 141, 147, 138, 170, 134, 163, 161]},
+    {"satellite": 8, "customers": [150, 145, 152, 169, 154, 151]},
+    {"satellite": 9, "customers": [192, 189, 187, 171, 172, 203, 174, 210, 194, 185, 181, 193]},
+    {"satellite": 9, "customers": [196, 179, 209, 206, 178, 199, 195, 204, 191]},
+    {"satellite": 9, "customers": [205, 173, 184, 198, 176, 190, 186]},
+    {"satellite": 10, "customers": [200, 177, 183, 182]},
+    {"satellite": 10, "customers": [188, 180, 175, 208, 201, 207, 202, 197]},
+    {"satellite": 5, "customers": [96, 111, 106, 112, 102, 94, 104, 109]},
+    {"satellite": 5, "customers": [99, 118, 121, 92, 116, 98, 107, 129, 108, 120, 97]},
+    {"satellite": 4, "customers": [115, 101, 100, 117, 127, 105, 91, 125, 75]},
+    {"satellite": 4, "customers": [126, 93, 72, 122, 90, 70, 89, 77, 65, 83, 124, 128, 64, 130, 95, 123, 114]},
+    {"satellite": 4, "customers": [119, 87, 88, 81, 85, 80, 56, 84, 51, 110]}
+  ],
+  "metadata": {"method": "meta", "seed": 6, "config": "perturb=sat,nc=5,ni=10,bmax=4,bpert=10,m=1,sampler=pheromone,f=0.05-0.1"}
+}
