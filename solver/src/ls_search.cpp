@@ -583,4 +583,177 @@ bool VndOps::parse(const std::string& text, VndOps& ops, std::string& error) {
     return true;
 }
 
+
+// ================================================================ First-Improvement 2-opt
+
+VndTwoOptMove vnd_first_two_opt(const VndSearchState& state, const Deadline& deadline, double eps) {
+    VndTwoOptMove move;
+    const int nt = static_cast<int>(state.solution.trips.size());
+    for (int t = 0; t < nt; ++t) {
+        if (deadline.expired()) return move;
+        const int k = size_of(state.solution.trips[at(t)]);
+        if (k < 2) continue;
+        for (int i = 1; i <= k - 1; ++i) {
+            for (int j = i + 1; j <= k; ++j) {
+                move.trip = t; move.i = i; move.j = j;
+                move.delta = vnd_delta_two_opt(state, move);
+                if (move.delta < -eps) return move;
+            }
+        }
+    }
+    move.trip = -1;
+    return move;
+}
+
+// ================================================================ First-Improvement Relocate
+
+VndRelocateMove vnd_first_relocate(const VndSearchState& state, const Deadline& deadline, double eps) {
+    VndRelocateMove move;
+    const int nt = static_cast<int>(state.solution.trips.size());
+    for (int len = 1; len <= 3; ++len) {
+        for (int from = 0; from < nt; ++from) {
+            if (deadline.expired()) return move;
+            const int k_a = size_of(state.solution.trips[at(from)]);
+            if (k_a < len) continue;
+            for (int from_pos = 1; from_pos <= k_a - len + 1; ++from_pos) {
+                for (int to = 0; to < nt; ++to) {
+                    if (from == to) continue;
+                    const int k_b = size_of(state.solution.trips[at(to)]);
+                    for (int to_pos = 1; to_pos <= k_b + 1; ++to_pos) {
+                        move.from_trip = from; move.from_pos = from_pos;
+                        move.segment_len = len;
+                        move.to_trip = to; move.to_pos = to_pos;
+                        move.new_satellite = -1;
+                        if (!vnd_relocate_fits(state, move)) continue;
+                        move.delta = vnd_delta_relocate(state, move);
+                        if (move.delta < -eps) return move;
+                    }
+                }
+            }
+        }
+    }
+    move.from_trip = -1;
+    return move;
+}
+
+// ================================================================ First-Improvement Swap
+
+VndSwapMove vnd_first_swap(const VndSearchState& state, const Deadline& deadline, double eps) {
+    VndSwapMove move;
+    const int nt = static_cast<int>(state.solution.trips.size());
+    for (int ta = 0; ta < nt; ++ta) {
+        if (deadline.expired()) return move;
+        const int k_a = size_of(state.solution.trips[at(ta)]);
+        for (int tb = ta + 1; tb < nt; ++tb) {
+            const int k_b = size_of(state.solution.trips[at(tb)]);
+            for (int pa = 1; pa <= k_a; ++pa) {
+                for (int pb = 1; pb <= k_b; ++pb) {
+                    move.trip_a = ta; move.pos_a = pa;
+                    move.trip_b = tb; move.pos_b = pb;
+                    if (!vnd_swap_fits(state, move)) continue;
+                    move.delta = vnd_delta_swap(state, move);
+                    if (move.delta < -eps) return move;
+                }
+            }
+        }
+    }
+    move.trip_a = -1;
+    return move;
+}
+
+// ================================================================ First-Improvement Resat
+
+VndResatMove vnd_first_resat(const VndSearchState& state, const Deadline& deadline, double eps) {
+    VndResatMove move;
+    const int nt = static_cast<int>(state.solution.trips.size());
+    for (int t = 0; t < nt; ++t) {
+        if (deadline.expired()) return move;
+        for (int k = 0; k < state.instance->num_satellites(); ++k) {
+            move.trip = t;
+            move.new_satellite = state.instance->satellite(k);
+            if (move.new_satellite == state.solution.trips[at(t)].satellite) continue;
+            move.delta = vnd_delta_resat(state, move);
+            if (move.delta < -eps) return move;
+        }
+    }
+    move.trip = -1;
+    return move;
+}
+
+// ================================================================ First-Improvement VND loop
+
+Solution ls_search_first_improvement(const Instance& instance, const Solution& start,
+                                     const Deadline& deadline,
+                                     const VndOps& ops, VndStats& stats,
+                                     const std::function<void(double)>& on_improvement) {
+    stats = VndStats();
+    stats.start_cost = evaluate(instance, start);
+    MainTourCache cache(instance, ops.main);
+    VndSearchState state;
+    state.instance = &instance;
+    state.cache = &cache;
+    state.solution = start;
+    state.trips_at.assign(static_cast<size_t>(instance.num_satellites()), 0);
+    for (const Trip& t : start.trips)
+        ++state.trips_at[at(satellite_bit(instance, t.satellite))];
+    refresh_open_set(state);
+    state.total_cost = state.main_cost;
+    for (const Trip& t : state.solution.trips)
+        state.total_cost += trip_cost(instance, t);
+
+    if (on_improvement) on_improvement(state.total_cost);
+
+    while (true) {
+        ++stats.iterations;
+        const double eps = 1e-9 * std::max(1.0, state.total_cost);
+        bool applied = false;
+
+        if (!applied && ops.two_opt && !deadline.expired()) {
+            const VndTwoOptMove move = vnd_first_two_opt(state, deadline, eps);
+            if (move.trip >= 0) {
+                vnd_apply_two_opt(state, move);
+                ++stats.moves_two_opt;
+                applied = true;
+            }
+        }
+        if (!applied && ops.relocate && !deadline.expired()) {
+            const VndRelocateMove move = vnd_first_relocate(state, deadline, eps);
+            if (move.from_trip >= 0) {
+                vnd_apply_relocate(state, move);
+                ++stats.moves_relocate;
+                applied = true;
+            }
+        }
+        if (!applied && ops.swap && !deadline.expired()) {
+            const VndSwapMove move = vnd_first_swap(state, deadline, eps);
+            if (move.trip_a >= 0) {
+                vnd_apply_swap(state, move);
+                ++stats.moves_swap;
+                applied = true;
+            }
+        }
+        if (!applied && ops.resat && !deadline.expired()) {
+            const VndResatMove move = vnd_first_resat(state, deadline, eps);
+            if (move.trip >= 0) {
+                vnd_apply_resat(state, move);
+                ++stats.moves_resat;
+                applied = true;
+            }
+        }
+
+        if (applied && on_improvement) on_improvement(state.total_cost);
+
+        if (deadline.expired()) {
+            stats.stop_reason = "deadline";
+            break;
+        }
+        if (!applied) {
+            stats.stop_reason = "local_optimum";
+            break;
+        }
+    }
+
+    stats.tracked_cost = state.total_cost;
+    return state.solution;
+}
 }  // namespace sttrpsd

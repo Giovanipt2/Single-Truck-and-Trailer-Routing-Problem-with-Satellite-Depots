@@ -22,6 +22,8 @@
 
 namespace sttrpsd {
 
+class Rng;  // forward declaration
+
 /**
  * @brief Step 1: assigns every customer to its nearest satellite.
  * @return clusters[k] = customers of satellite(k), in increasing id order.
@@ -49,6 +51,17 @@ std::vector<int> order_main_tour_nearest_neighbor(const Instance& instance,
 
 /** @brief Full Session 1 greedy: steps 1, 2 and 3. */
 Solution build_greedy(const Instance& instance);
+
+/**
+ * @brief GRASP initialization: each customer is assigned to one of its k
+ *        nearest satellites chosen with probability weighted by inverse distance.
+ *        Then trips are built by nearest neighbour and the main tour by NN.
+ * @param instance Problem data.
+ * @param k      Size of the Restricted Candidate List (default 3).
+ * @param rng    Random generator for reproducibility.
+ * @return A feasible solution with randomized satellite assignment.
+ */
+Solution build_grasp(const Instance& instance, int k, Rng& rng);
 
 /**
  * @brief Trivially feasible fallback: one trip per customer at its nearest

@@ -129,10 +129,29 @@ struct VndResatMove {
 VndResatMove vnd_best_resat(const class VndSearchState& state, const Deadline& deadline);
 void vnd_apply_resat(class VndSearchState& state, const VndResatMove& move);
 
+// First-improvement neighbourhood scans
+VndTwoOptMove vnd_first_two_opt(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndRelocateMove vnd_first_relocate(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndSwapMove vnd_first_swap(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndResatMove vnd_first_resat(const class VndSearchState& state, const Deadline& deadline, double eps);
+
 // ---------------------------------------------------------------- the descent
 
 Solution ls_search(const Instance& instance, const Solution& start, const Deadline& deadline,
                     const VndOps& ops, VndStats& stats,
                     const std::function<void(double)>& on_improvement);
+
+
+/** @brief First-improvement VND (faster, for use inside SA inner loop). */
+Solution ls_search_first_improvement(const Instance& instance, const Solution& start,
+                                     const Deadline& deadline,
+                                     const VndOps& ops, VndStats& stats,
+                                     const std::function<void(double)>& on_improvement);
+
+// First-improvement neighbourhood scans
+VndTwoOptMove vnd_first_two_opt(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndRelocateMove vnd_first_relocate(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndSwapMove vnd_first_swap(const class VndSearchState& state, const Deadline& deadline, double eps);
+VndResatMove vnd_first_resat(const class VndSearchState& state, const Deadline& deadline, double eps);
 
 }  // namespace sttrpsd

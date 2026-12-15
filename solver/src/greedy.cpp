@@ -7,8 +7,11 @@
  * so among equally close candidates the smallest id wins.
  */
 #include "greedy.hpp"
+#include "rng.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <numeric>
 #include <utility>
 
 namespace sttrpsd {
@@ -86,6 +89,89 @@ Solution build_greedy(const Instance& instance) {
         const std::vector<int>& cluster = clusters[static_cast<size_t>(k)];
         if (cluster.empty()) continue;  // satellites without customers stay closed
         const int s = instance.satellite(k);
+        for (Trip& trip : build_trips_for_satellite(instance, s, cluster)) {
+            solution.trips.push_back(std::move(trip));
+        }
+        open_satellites.push_back(s);
+    }
+    solution.main_tour = order_main_tour_nearest_neighbor(instance, open_satellites);
+    return solution;
+}
+
+Solution build_grasp(const Instance& instance, int k, Rng& rng) {
+    const int n_customers = instance.num_customers();
+    const int n_satellites = instance.num_satellites();
+
+    // For each customer, find the k nearest satellites (RCL)
+    std::vector<std::vector<int>> customer_rcl(static_cast<size_t>(n_customers));
+    for (int ck = 0; ck < n_customers; ++ck) {
+        const int c = instance.customer(ck);
+        // Collect all (satellite_id, distance) pairs
+        std::vector<std::pair<double, int>> sat_dists;
+        sat_dists.reserve(static_cast<size_t>(n_satellites));
+        for (int sk = 0; sk < n_satellites; ++sk) {
+            const int s = instance.satellite(sk);
+            sat_dists.emplace_back(instance.distance(c, s), s);
+        }
+        // Sort by distance ascending
+        std::sort(sat_dists.begin(), sat_dists.end());
+        // Take the k nearest
+        int take = std::min(k, n_satellites);
+        std::vector<int>& rcl = customer_rcl[static_cast<size_t>(ck)];
+        rcl.reserve(static_cast<size_t>(take));
+        double inv_sum = 0.0;
+        for (int i = 0; i < take; ++i) {
+            rcl.push_back(sat_dists[static_cast<size_t>(i)].second);
+            inv_sum += 1.0 / sat_dists[static_cast<size_t>(i)].first;
+        }
+        // Convert distances to cumulative probabilities (weighted by 1/d)
+        // We'll select using inverse-distance weighting
+        (void)inv_sum;
+    }
+
+    // Assign each customer to a satellite from its RCL using inverse-distance weighting
+    std::vector<std::vector<int>> clusters(static_cast<size_t>(n_satellites));
+    for (int ck = 0; ck < n_customers; ++ck) {
+        const int c = instance.customer(ck);
+        const std::vector<int>& rcl = customer_rcl[static_cast<size_t>(ck)];
+
+        // Compute weights: w_i = (1/d_i) / sum(1/d_j)
+        double total_weight = 0.0;
+        std::vector<double> weights(rcl.size(), 0.0);
+        for (size_t i = 0; i < rcl.size(); ++i) {
+            const int s = rcl[static_cast<size_t>(i)];
+            double d = instance.distance(c, s);
+            weights[static_cast<size_t>(i)] = 1.0 / d;
+            total_weight += weights[static_cast<size_t>(i)];
+        }
+
+        // Roulette wheel selection
+        double r = rng.uniform01() * total_weight;
+        double cum = 0.0;
+        int chosen = rcl[0];
+        for (size_t i = 0; i < rcl.size(); ++i) {
+            cum += weights[static_cast<size_t>(i)];
+            if (r <= cum) {
+                chosen = rcl[static_cast<size_t>(i)];
+                break;
+            }
+        }
+
+        // Map satellite id to cluster index
+        int sat_bit = -1;
+        for (int sk = 0; sk < n_satellites; ++sk) {
+            if (instance.satellite(sk) == chosen) { sat_bit = sk; break; }
+        }
+        clusters[static_cast<size_t>(sat_bit)].push_back(c);
+    }
+
+    // Build trips and main tour (same as greedy)
+    Solution solution;
+    std::vector<int> open_satellites;
+    for (int sk = 0; sk < n_satellites; ++sk) {
+        const std::vector<int>& cluster = clusters[static_cast<size_t>(sk)];
+        if (cluster.empty()) continue;
+        const int s = instance.satellite(sk);
         for (Trip& trip : build_trips_for_satellite(instance, s, cluster)) {
             solution.trips.push_back(std::move(trip));
         }
