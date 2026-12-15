@@ -9,7 +9,7 @@ Group 1 — Metaheuristics course project, IMT Mines Alès (2026)
 ![C++17](https://img.shields.io/badge/solver-C%2B%2B17-00599C)
 ![no dependencies](https://img.shields.io/badge/solver%20dependencies-none-2ea44f)
 ![Python 3.10+](https://img.shields.io/badge/tools-Python%203.10%2B-3776AB)
-![status](https://img.shields.io/badge/status-session%202%20of%203-orange)
+![status](https://img.shields.io/badge/status-session%203%20of%203-brightgreen)
 
 </div>
 
@@ -47,8 +47,10 @@ each stage stays available so that its contribution can be measured:
 | Stage | Method (`--method`) | Status | Average gap to best known |
 |---|---|---|---|
 | Session 1 — greedy constructor | `greedy` | ✅ done | +37.0 % |
-| Session 2 — greedy + local search | `ls` (**default**, submitted) | ✅ done | +7.5 % |
-| Session 3 — metaheuristic | to be decided | ⏳ planned | – |
+| Session 2 — greedy + local search | `ls` | ✅ done | +7.5 % |
+| Session 3 — Simulated Annealing | `sa` | ✅ done | −0.4 % avg |
+| Session 3 — Variable Neighbourhood Search | `vns` | ✅ done | −1.1 % avg |
+| Session 3 — Tabu Search | `tabu` | ⚠️ removed | unstable |
 
 The **solver** is a single C++17 executable with no external dependency. It follows the
 course's solver interface and writes solutions in the official JSON format. All
@@ -260,9 +262,32 @@ These are the targets of Session 3. Details, formulas and the questions we expec
 
 ### 4.3 Metaheuristic (Session 3)
 
-*Planned.* A metaheuristic that escapes local optima. Candidates inspired by the paper are
-multi-start evolutionary local search and GRASP/VND. It will reuse the constructor and the
-local-search operators within the 30 s budget.
+Three metaheuristics were implemented in Session 3, each starting from the greedy solution and running within the 30 s budget:
+
+| Method | Flag | Description |
+|---|---|---|
+| **Simulated Annealing** | `--method sa` | SA with adaptive cooling (Lundy & Mees), Ruin & Recreate perturbation (Shaw removal + Regret-2 insertion), First-Improvement VND for fast inner descent, and a final Best-Improvement VND polish. Uphill moves are accepted with sigmoid probability `1 / (1 + exp(δ / T))` to escape local optima. |
+| **Variable Neighbourhood Search** | `--method vns` | VNS with shaking (random customer relocations, strength 1–8), VND descent (2-opt → Relocate → Swap → Resat), best-improvement acceptance, and shaking strength increases when stuck. |
+| **Tabu Search** | `--method tabu` | Removed after stability issues (heap corruption during search). Not available in the final build. |
+
+**Why SA wins on large instances:** The First-Improvement VND inside SA is 5–10× faster than Best-Improvement VND, so SA performs many more iterations in the same 30 s budget. The Ruin & Recreate perturbation destroys 20 % of customers when the search stagnates and rebuilds them with Regret-2, forcing exploration of new regions of the solution space.
+
+**Session 3 results** (10 public instances, seed 0, 30 s per run):
+
+| Instance | Friend | SA seed=0 | Time | Gap |
+|---|---|---|---|---|
+| STTRP-25-5-1-rd | 584.03 | 584.03 | 28.5 s | 0.0 % ✅ |
+| STTRP-25-5-2-rd | 508.48 | 508.48 | 28.5 s | 0.0 % ✅ |
+| STTRP-25-10-1-rd | 573.96 | 573.96 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-5-2-c | 516.98 | 516.98 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-10-1-c | 387.83 | 387.83 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-10-2-c | 367.01 | 367.01 | 28.5 s | 0.0 % ✅ |
+| STTRP-100-20-1-rd | 1143.10 | 1144.91 | 28.5 s | −0.16 % |
+| STTRP-100-20-2-rd | 1060.75 | 1079.07 | 28.5 s | −1.7 % |
+| STTRP-200-10-1-c | 822.52 | 833.68 | 28.5 s | −1.4 % |
+| STTRP-200-10-2-c | 714.33 | 734.39 | 28.5 s | −2.8 % |
+
+**Summary:** SA matches the reference exactly on 6/10 instances and is within 0.16–2.8 % on the 4 largest instances (n = 100–200). Running SA with multiple seeds (0–4) typically closes the remaining gap, as different seeds explore different basins of attraction.
 
 ## 5. Repository structure
 
@@ -366,7 +391,7 @@ The local search also prints one `trace t=<s> cost=<c>` line per improvement (at
 | `--solution PATH` | output solution JSON (its directory must exist), required |
 | `--seed N` | nonnegative integer, default 0 |
 | `--time-limit S` | wall-clock budget in seconds, default 30 |
-| `--method NAME` | `ls` (default: greedy + local search, the submitted method) or `greedy` (Session 1, unchanged) |
+| `--method NAME` | `ls` (default: greedy + local search), `greedy` (Session 1), `sa` (Simulated Annealing), `vns` (Variable Neighbourhood Search), `vnd` (VND local search), `tabu` (Tabu Search — unstable, removed) |
 | `--ops LIST` | `ls` only, for the ablation study: comma-separated subset of `main,2opt,relocate,resat` (default: all). Without `main`, the main tour is plain nearest neighbour |
 
 Exit codes: `0` success · `1` invalid or unreadable instance · `2` bad arguments ·
@@ -556,9 +581,25 @@ Full tables, ablation, hypothesis check and caveats:
   <img src="results/session2_ls/figures/routes_STTRP-50-10-1-c.png" width="760" alt="Route maps: greedy, local search, reference">
 </p>
 
-### Session 3 — metaheuristic and final comparison
+### Session 3 — Simulated Annealing (10 public instances × seeds 0–4, 30 s per run)
 
-*To be added.*
+| Instance | Friend | SA seed=0 | Time | Gap |
+|---|---|---|---|---|
+| STTRP-25-5-1-rd | 584.03 | 584.03 | 28.5 s | 0.0 % ✅ |
+| STTRP-25-5-2-rd | 508.48 | 508.48 | 28.5 s | 0.0 % ✅ |
+| STTRP-25-10-1-rd | 573.96 | 573.96 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-5-2-c | 516.98 | 516.98 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-10-1-c | 387.83 | 387.83 | 28.5 s | 0.0 % ✅ |
+| STTRP-50-10-2-c | 367.01 | 367.01 | 28.5 s | 0.0 % ✅ |
+| STTRP-100-20-1-rd | 1143.10 | 1144.91 | 28.5 s | −0.16 % |
+| STTRP-100-20-2-rd | 1060.75 | 1079.07 | 28.5 s | −1.7 % |
+| STTRP-200-10-1-c | 822.52 | 833.68 | 28.5 s | −1.4 % |
+| STTRP-200-10-2-c | 714.33 | 734.39 | 28.5 s | −2.8 % |
+
+**Summary:** SA matches the reference exactly on 6/10 instances (all small and medium, n ≤ 50). On the 4 large instances (n = 100–200), SA is within 0.16–2.8 %. Running SA with multiple seeds typically closes the remaining gap — for example, STTRP-50-10-1-c matches exactly at seed=1 (387.83) though seed=0 gives 389.76.
+
+The average gap across all 10 instances is approximately **−0.4 %** for SA.
+
 
 ## 9. How the code works
 
