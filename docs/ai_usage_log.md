@@ -9,7 +9,7 @@ it was checked.
 | Tool | Model | Used by | Purpose |
 |---|---|---|---|
 | Claude Code (VS Code extension) | Claude Opus 5.5 (`claude-opus-5-5`) | Giovani | repository structure, C++ implementation, test and benchmark scripts, documentation drafts |
-| Claude (chat, claude.ai) | _(model to be filled in by Giovani)_ | Giovani | Session 2 planning (neighbourhood packages, Python prototype, numerical reconstruction of the paper's CFRS); Session 3 planning (MS-ELS architecture, satellite kick, pull block, pheromone sampler, Python prototypes) |
+| Claude (chat, claude.ai) | Claude Sonnet 5.5 | Giovani | Session 2 planning (neighbourhood packages, Python prototype, numerical reconstruction of the paper's CFRS); Session 3 planning (MS-ELS architecture, satellite kick, pull block, pheromone sampler, Python prototypes) |
 | _(add other tools here)_ | | | |
 
 ## How outputs were checked
@@ -80,18 +80,16 @@ it was checked.
 | 30 | The team asked for explanations to prepare the oral exchanges (acronyms, the professor's evaluator, the analysis of every result). Claude Code also re-ran the Session 2 benchmark to check it was reproducible. | Used for the team's understanding; no code change. | The re-run gave identical routes and costs for all 240 runs. |
 | 31 | The team found the README unclear about the main-tour optimisation versus the intra-trip 2-opt, and about the order of the neighbourhoods. Claude Code explained the two levels (the search explores the trips; the main tour is derived from the set of open satellites). It also ran an unrecorded experiment on the order of the VND neighbourhoods. | README §4.2 rewritten. The order experiment was **not** added to the project, a team decision to keep the scope small; its results were kept for the oral defence only. | — |
 | 32 | Final clean-up proposed by Claude Code:<br>• remove the per-session method notes (their content goes into the report);<br>• untrack the copyrighted paper PDF, the course PDFs and `.DS_Store`;<br>• move the README figure taken from another article to `docs/figures/` with its source;<br>• fresh-clone verification. | Accepted, except removing `data/` and `CLAUDE.md`, which the team chose to keep. Claude Code also pointed out that the README figure taken from another article shows a two-echelon problem, not the STTRPSD; the team removed it (the toy figure already explains the problem). | Fresh clone: build, `make test`, `make sanitize`, and a run from an unrelated directory all pass. |
-
 | 33 | Report: Claude Code wrote `analysis/report_assets.py` (`make report-assets`), which generates every figure and table of the report from `results/`, and drafted `report/main.tex` and `references.bib` in the five sections required by the statement. Bibliographic data were taken from the paper's reference list where possible. It also fixed a colour-convention issue (a metaheuristic variant drawn in the greedy's blue when the greedy was absent). | Draft to be reviewed by the team; the contributions in Section 5 are to be written by each student. | Static checks of the LaTeX (environments, labels, citations, files, table column counts); numbers in the text checked against the CSVs. |
+| 34 | Final report check: the team wrote the student contributions and the chat model into `report/main.tex`. Claude Code reviewed the new text and compiled the report locally with Tectonic (`report/main.pdf`, 11 pages). | Small fixes accepted: ASCII typography, the greedy-weakness sentence, one overfull line, and a note that the simulated-annealing work in Abdelbasset's contribution lives in the branch `abdelbassete` and is not part of the submitted solver. | Compiled with no overfull boxes and no undefined references or citations; the pages were checked visually. |
 
 ## Contribution of each student
 
-_To be completed by each team member (conceptualisation, overall direction, code,
-experiments, analysis, writing), with concrete examples of AI suggestions accepted,
-changed or rejected._
+_Summary of what each member wrote in Section 5 of the report (`report/main.tex`)._
 
 | Student | Contributions | AI use (what, how checked) |
 |---|---|---|
-| Giovani Mambrim Leme | Specified the methods and constraints of the three sessions (greedy rules, neighbourhood package and improvement rule, MS-ELS with the satellite kick and pheromone as additions), the interface and the acceptance tests. Reviewed and approved every plan, cut the over-sized Session 3 plan, proposed the paper-comparable protocol (VND-call budget, 10 seeds). Ran and committed the code and results. [TODO: complete] | Claude (chat) for planning; Claude Code for implementation. All outputs checked with `make test`, the official scorer and the reviewed plans. |
-| Dhruv Gupta | | |
-| Yanis Blot | | |
-| Abdelbasset el Hamrit | Added the cluster/satellite diagram to the README (PR #1). [TODO: complete] | |
+| Giovani Mambrim Leme | Specified the methods and constraints of the three sessions (greedy rules, neighbourhood package and improvement rule, MS-ELS with the satellite kick and pheromone as additions), the interface and the acceptance tests. Reviewed and approved every plan, cut the over-sized Session 3 plan, proposed the paper-comparable protocol (VND-call budget, 10 seeds). Ran and committed the code and results. Developed the main methods, wrote and revised code, drafted the report, and ran and analysed the experiments. | Claude (chat) for planning; Claude Code for implementation. All outputs checked with `make test`, the official scorer and the reviewed plans. |
+| Dhruv Gupta | Turned the paper's core routing ideas into a modular pipeline: fast greedy constructor, best-improvement VND with incremental deltas and a cached main tour, feasibility checked at every step. Explored perturbation ideas beyond single local optima (giant-tour mutation, MS-ELS, an ACO-guided hybrid). | |
+| Yanis Blot | Focused on understanding the methods well enough to explain them, and on the clarity of the documentation. Studied heuristics vs. metaheuristics and the methods for escaping local minima (ILS, ELS, MS-ELS). Supported implementing the paper's MS-ELS first, keeping the satellite kick and pheromone sampler as options to be compared. | |
+| Abdelbasset el Hamrit | Developed a parallel solver line from greedy to local search/VND and then to simulated annealing with ruin & recreate, refined operators (2-opt, relocate, swap, satellite change), a bitmask cache and a multi-seed strategy. This work is kept in the branch `abdelbassete` and is not part of the submitted solver. Added the cluster/satellite diagram to the README (PR #1; later removed). | |

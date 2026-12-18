@@ -105,8 +105,9 @@ still fits and opening a new trip when none fits; (3)~the main tour visits the s
 that received customers by nearest neighbour from the depot. It is always feasible: the
 clusters partition the customers, capacity is checked before each insertion, and since
 every demand is at most $\QV$, an empty truck always accepts a customer. It is
-deterministic and runs in milliseconds. Its known weakness is step~(1): it ignores the
-cost of the main tour and therefore opens almost every satellite.
+deterministic and runs in milliseconds. Its known weaknesses are (i)~it ignores the
+cost of the main tour and therefore opens almost every satellite, and (ii)~with only a local
+perspective, the final solution ends up with many intersecting edges.
 
 \subsection{Stage 2: local search (variable neighbourhood descent)}
 
@@ -544,8 +545,8 @@ make bench EXPERIMENT=session3_budget RECORD=1 FORCE=1
 make bench EXPERIMENT=session2_ls_ablation RECORD=1 FORCE=1
 uv sync && make report-assets      # -> report/figures/*.pdf, report/tables/*.tex
 \end{verbatim}}
-The recorded results used in this report are versioned in \code{results/}; the experiment log
-\code{docs/experiment\_log.md} lists the commands and checks of every session.
+The recorded results used in this report are versioned in \code{results/}. The commands and
+checks of every session are listed in the experiment log, \code{docs/experiment\_log.md}.
 
 % =====================================================================================
 \section{Use of generative AI}
@@ -553,7 +554,7 @@ The recorded results used in this report are versioned in \code{results/}; the e
 
 \paragraph{Tools and purposes.} We used Claude Code (Anthropic, model Claude Opus 5.5) in VS
 Code as an implementation assistant, and Claude in a chat interface
-(\todo{model}) for planning and design discussions. The team defined the methods, the
+(Claude Sonnet 5.5) for planning and design discussions. The team defined the methods, the
 interfaces, the acceptance tests and every decision; the AI implemented, tested, ran the
 experiments on request and drafted documentation, which we reviewed. A detailed log of
 exchanges is kept in \code{docs/ai\_usage\_log.md}.
@@ -588,11 +589,10 @@ harness outputs.
 \begin{itemize}
   \item \textbf{Giovani Mambrim Leme:} specified the methods and constraints of the three
   sessions, the interface and the acceptance tests; reviewed and approved the plans, reduced the
-  Session~3 scope, proposed the paper-comparable protocol; ran and committed code and results.
-  \todo{complete: conceptualisation, direction, code, experiments, analysis, writing}
-  \item \textbf{Dhruv Gupta:} \todo{contributions}
-  \item \textbf{Yanis Blot:} \todo{contributions}
-  \item \textbf{Abdelbasset el Hamrit:} \todo{contributions}
+  Session~3 scope, proposed the paper-comparable protocol; ran and committed code and results. Developed the main methods, participated directly in writing and revising the code and drafting the report, and conducted and analyzed the experiments.
+  \item \textbf{Dhruv Gupta:} Focused on turning the paper's core routing ideas into a clean, modular pipeline starting with a fast greedy constructor, building out a best-improvement VND with incremental deltas and a cached main tour, and verifying feasibility at every step. Explored how to move beyond single local optima by pairing our existing VND with lightweight perturbation and adaptive search ideas (like giant-tour mutation, MS-ELS, or an ACO-guided hybrid).
+  \item \textbf{Yanis Blot:} Focused on the understanding of the methods in order to be able to explain them, and on the clarity of the documentation. Before Session 3, we studied the notions of heuristic and metaheuristic, then the methods used to escape the local minima: ILS, ELS, and the MS-ELS used in the paper. Supported implementing the paper's MS-ELS first, with the mutation on the giant tour, and keeping our own ideas (satellite kick and pheromone sampler) as options only, since they had to be compared against the paper's version before being adopted.
+  \item \textbf{Abdelbasset el Hamrit:} Developed the solver from a simple greedy method (37\% gap) to local search/VND (7.5\% gap), and finally to Simulated Annealing (SA) with Ruin \& Recreate, refined operators (2-opt, relocate, swap, satellite change), and a bitmask cache. Used multi-seed strategy within the 30~s budget to keep the best solution---a key step for avoiding local traps on large instances ($n = 100$--$200$). This SA line of work is kept in the separate branch \code{abdelbassete} and is not part of the submitted solver.
 \end{itemize}
 
 \bibliographystyle{plainnat}

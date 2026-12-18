@@ -54,8 +54,8 @@ The submitted method runs the greedy, the local search, and then the multi-start
 evolutionary local search of Villegas et al. (2010) for the whole 30 s budget. It reaches
 the best-known solution on 6 of the 10 public instances in every run.
 
-The method, the experimental protocol and the analysis are described in the **report**
-(LaTeX sources in [`report/`](report/)).
+The method, the experimental protocol and the analysis are described in the **report**:
+[`report/main.pdf`](report/main.pdf) (LaTeX sources in [`report/`](report/)).
 
 The **solver** is a single C++17 executable with no external dependency. It follows the
 course's solver interface and writes solutions in the official JSON format. All
@@ -418,7 +418,7 @@ Section 1 of the [report](report/main.tex).
 │   └── session3_budget/
 │
 ├── docs/                        experiment log, AI-usage log, README figures
-├── report/                      LaTeX report: main.tex, references.bib, figures/, tables/
+├── report/                      report: main.pdf, main.tex, references.bib, figures/, tables/
 ├── third_party/imtma-2ia-combinopt2026/   professor's tools (git submodule, read-only)
 ├── data/                        copy of the 10 public instances (identical to the submodule's)
 └── output/                      raw harness runs (ignored by git)
@@ -613,7 +613,8 @@ Without uv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 regenerates `report/figures/*.pdf` and the table bodies `report/tables/*.tex` from
 `results/session3_meta`, `results/session3_budget` and `results/session2_ls_ablation`; no
 number in the report's tables is typed by hand. The report (`report/main.tex`,
-`references.bib`) compiles with pdfLaTeX + BibTeX, for example on Overleaf.
+`references.bib`) compiles with pdfLaTeX + BibTeX, for example on Overleaf, or locally with
+`cd report && tectonic main.tex`; the compiled version is `report/main.pdf`.
 
 | Figure | What it shows |
 |---|---|
