@@ -26,8 +26,9 @@ python3.14 scripts/sttrpsd_tools.py score --instance <inst.json> --solution <sol
 
 Experiments: one harness config per experiment, `configs/<experiment>.json`
 (`session1_greedy`, `session2_ls`, `session2_ls_ablation`, `session3_meta` = performance mode,
-30 s, seeds 0–2, `session3_budget` = comparison mode, 2500 VND calls, seeds 0–9). Git tags
-`session1-greedy` and `session2-ls` mark the code of Sessions 1 and 2. Every config pins
+30 s, seeds 0–2, `session3_budget` = comparison mode, 2500 VND calls, seeds 0–9,
+`final_submission` = the submitted method alone, default options). Git tags
+`session1-greedy` and `session2-ls` mark the code of Sessions 1 and 2. Every other config pins
 its `--method`, so older experiments stay reproducible when the default changes.
 Benchmarks run **in series** on an idle machine (the metaheuristic uses the whole budget).
 On Windows `bench.py` derives `configs/.<experiment>.windows.json` (gitignored) with `.exe`.

@@ -158,10 +158,12 @@ def write_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]) -> Non
 
 
 def command_output(command: list[str]) -> str | None:
-    """First line of a command's output, or None if it cannot run."""
+    """First line of a command's output, or None if it cannot run or fails."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:  # e.g. git outside a repository (submitted archive)
         return None
     text = (result.stdout or result.stderr).strip()
     return text.splitlines()[0] if text else None

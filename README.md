@@ -56,6 +56,7 @@ the best-known solution on 6 of the 10 public instances in every run.
 
 The method, the experimental protocol and the analysis are described in the **report**:
 [`report/main.pdf`](report/main.pdf) (LaTeX sources in [`report/`](report/)).
+[`SUBMISSION.md`](SUBMISSION.md) lists where each item requested by the statement is.
 
 The **solver** is a single C++17 executable with no external dependency. It follows the
 course's solver interface and writes solutions in the official JSON format. All
@@ -378,6 +379,7 @@ Section 1 of the [report](report/main.tex).
 ```
 .
 ├── README.md                    this file
+├── SUBMISSION.md                where each requested item is; how to run the final method
 ├── CLAUDE.md                    conventions and commands for the AI coding assistant
 ├── Makefile                     build / test / sanitize / bench / record / figures
 ├── pyproject.toml, uv.lock      analysis environment (uv)
@@ -395,7 +397,8 @@ Section 1 of the [report](report/main.tex).
 │   ├── session2_ls.json         greedy vs greedy + local search (+ Reference nearest)
 │   ├── session2_ls_ablation.json  one configuration per local search component
 │   ├── session3_meta.json       performance mode: greedy, ls, 3 metaheuristic variants, 30 s
-│   └── session3_budget.json     comparison mode: the same with 2500 VND calls, 10 seeds
+│   ├── session3_budget.json     comparison mode: the same with 2500 VND calls, 10 seeds
+│   └── final_submission.json    the submitted method alone, with the default options
 │
 ├── scripts/                     Python standard library only
 │   ├── sttrpsd_tools.py         runs the professor's `python -m sttrpsd …` from our repository
@@ -437,13 +440,18 @@ distributed with the course.
 | C++ compiler | the solver | any C++17 compiler: g++ ≥ 7 or clang ≥ 5 (we use Apple clang 21) |
 | GNU make | build commands | 3.81 or newer. On Windows: MSYS2 / MinGW-w64 |
 | Python | tests, scoring, benchmarks | **≥ 3.10**, standard library only |
-| git | submodule | any recent version |
+| git | cloning from GitHub (not needed with the submitted archive) | any recent version |
 | [uv](https://docs.astral.sh/uv/) *(or pip)* | **figures only** | uv ≥ 0.4, or pip with `requirements.txt` |
 
 > On macOS the system `python3` may be 3.9. Add `PYTHON=python3.14` (or another Python
 > ≥ 3.10) to the `make` commands below.
 
-### 6.2 Clone
+### 6.2 Get the code
+
+**From the submitted archive:** extract it and open a terminal in `Group1_STTRPSD/`. It is
+self-contained (the course tools are included), so git is not needed.
+
+**From GitHub:**
 
 ```bash
 git clone --recurse-submodules https://github.com/Giovanipt2/Single-Truck-and-Trailer-Routing-Problem-with-Satellite-Depots.git

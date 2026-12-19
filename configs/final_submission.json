@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "title": "Group 1 — final submission: metaheuristic only, default options (30 s)",
+  "instance_glob": "../third_party/imtma-2ia-combinopt2026/instances/public/*.json",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "time_limit": 30,
+  "baseline_name": "Reference nearest",
+  "notes": "Final submitted method, called with the four interface arguments only: the default is the MS-ELS (equivalent to --method meta --perturb paper; nc=5, ni=10, bmax=4, bpert=10). Build the solver first with `make`.",
+  "solvers": [
+    {
+      "name": "Group 1",
+      "cwd": "..",
+      "command": [
+        "../bin/sttrpsd_solver",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}"
+      ],
+      "include_in_ranking": true
+    },
+    {
+      "name": "Reference nearest",
+      "cwd": "../third_party/imtma-2ia-combinopt2026",
+      "command": [
+        "{python}",
+        "-m",
+        "sttrpsd",
+        "baseline",
+        "--instance",
+        "{instance}",
+        "--solution",
+        "{solution}",
+        "--seed",
+        "{seed}",
+        "--time-limit",
+        "{time_limit}",
+        "--method",
+        "nearest"
+      ],
+      "include_in_ranking": false
+    }
+  ]
+}
